@@ -201,7 +201,6 @@ async function fetchRecentValveMatch(steamId64) {
   if (Date.now() < nextCheckAt) return { deferred: 'cooldown', retryInSeconds: Math.ceil((nextCheckAt - Date.now()) / 1000) };
   if (valveSyncLocks.has(steamId64)) return { deferred: 'sync_running' };
   valveSyncLocks.add(steamId64);
-  valveNextCheckAt.set(steamId64, Date.now() + 15 * 60_000);
   const matchListPath = path.join(app.getPath('temp'), `gamestats-match-list-${crypto.randomUUID()}.bin`);
   try {
     const helperDirectory = steamGcHelperDirectory();
@@ -227,8 +226,10 @@ async function fetchRecentValveMatch(steamId64) {
       .sort((a, b) => a.matchTime - b.matchTime);
     for (const match of matches) {
       const payload = await downloadAndParseValveMatch(match.demoUrl, steamId64, match.matchId, match.matchTime);
+      valveNextCheckAt.set(steamId64, Date.now() + 5 * 60_000);
       return { matchId: match.matchId, payload };
     }
+    valveNextCheckAt.set(steamId64, Date.now() + 5 * 60_000);
     return { noNewMatches: true, availableMatches: (asObject.matches ?? []).length };
   } finally {
     valveSyncLocks.delete(steamId64);
@@ -354,7 +355,7 @@ function showWindow() {
 }
 function isSteamReturnLink(value) {
   try {
-    const url = new URL(value);
+    const url = new URL(String(value).trim().replace(/^"|"$/g, ''));
     return url.protocol === 'gamestats:' && url.hostname === 'steam-connected' && (url.pathname === '' || url.pathname === '/');
   } catch { return false; }
 }

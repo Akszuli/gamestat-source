@@ -9,7 +9,7 @@ const { pipeline } = require('node:stream/promises');
 const { execFileSync, execFile } = require('node:child_process');
 const { promisify } = require('node:util');
 const { parseSteamReturnLink } = require('./steam-return.cjs');
-const { summarizeValveMatchHistory } = require('./cs2-match-history.cjs');
+const { isValveReplayUrl, summarizeValveMatchHistory } = require('./cs2-match-history.cjs');
 const runFile = promisify(execFile);
 const unbzip2 = require('unbzip2-stream');
 const csgoProto = import('csgo-protobuf');
@@ -29,12 +29,13 @@ let startupProgress = 0;
 let tray;
 let localServer;
 let allowQuit = false;
+let closeRequestPending = false;
 let pendingSteamReturn = null;
 let lastGsiAt = null;
 let lastGsiSummary = null;
-const replayHashCache = new Map();
 const valveSyncLocks = new Set();
 const valveNextCheckAt = new Map();
+const valveFailedMatchUntil = new Map();
 const websiteOrigin = 'https://gamestat.eu';
 const localOrigins = new Set(app.isPackaged ? [websiteOrigin] : [websiteOrigin, 'http://localhost:3000']);
 const MAX_DEMO_BYTES = 2_000_000_000;
@@ -97,9 +98,7 @@ function getLocalInfo() {
         .map(entry => {
           const fullPath = path.join(cs2.replaysPath, entry.name);
           const stat = fs.statSync(fullPath);
-          const cacheKey = `${fullPath}|${stat.size}|${stat.mtimeMs}`;
-          let hash = replayHashCache.get(cacheKey);
-          if (!hash) { hash = hashFile(fullPath); replayHashCache.set(cacheKey, hash); }
+          const hash = crypto.createHash('sha256').update(`${fullPath}\0${stat.size}\0${stat.mtimeMs}`).digest('hex');
           return { name: entry.name, modifiedAt: stat.mtime.toISOString(), size: stat.size, hash, fullPath };
         })
         .filter(entry => Date.now() - Date.parse(entry.modifiedAt) <= 14 * 86400_000 && entry.size <= 2_000_000_000)
@@ -107,17 +106,6 @@ function getLocalInfo() {
     } catch { replays = []; }
   }
   return { steamId64: account?.steamId64 ?? null, personaName: account?.personaName ?? null, steamFound: Boolean(steamPath), cfgPath: cs2.cfgPath, replaysPath: cs2.replaysPath, replays };
-}
-
-function hashFile(filePath) {
-  const hash = crypto.createHash('sha256');
-  const descriptor = fs.openSync(filePath, 'r');
-  const buffer = Buffer.allocUnsafe(1024 * 1024);
-  try {
-    let bytesRead;
-    do { bytesRead = fs.readSync(descriptor, buffer, 0, buffer.length, null); if (bytesRead) hash.update(buffer.subarray(0, bytesRead)); } while (bytesRead);
-  } finally { fs.closeSync(descriptor); }
-  return hash.digest('hex');
 }
 
 function parserPath() {
@@ -161,32 +149,65 @@ async function isSteamRunning() {
   } catch { return false; }
 }
 
+function syncError(code) {
+  return Object.assign(new Error(code), { syncCode: code });
+}
+
+async function fetchValveReplay(replayUrl) {
+  let current;
+  try { current = new URL(replayUrl); } catch { throw syncError('demo_url_invalid'); }
+  for (let redirects = 0; redirects <= 3; redirects += 1) {
+    if (!isValveReplayUrl(current.href)) throw syncError('demo_url_invalid');
+    let response;
+    try { response = await fetch(current, { signal: AbortSignal.timeout(30_000), redirect: 'manual' }); }
+    catch (error) {
+      throw syncError(error?.name === 'TimeoutError' || error?.name === 'AbortError' ? 'demo_timeout' : 'demo_network_error');
+    }
+    if ([301, 302, 303, 307, 308].includes(response.status)) {
+      const location = response.headers.get('location');
+      await response.body?.cancel().catch(() => undefined);
+      if (!location || redirects === 3) throw syncError('demo_redirect_failed');
+      try { current = new URL(location, current); } catch { throw syncError('demo_redirect_failed'); }
+      if (!isValveReplayUrl(current.href)) throw syncError('demo_redirect_failed');
+      continue;
+    }
+    if (response.status === 404 || response.status === 410) throw syncError('demo_expired');
+    if (!response.ok) throw syncError('demo_http_error');
+    if (!response.body) throw syncError('demo_empty');
+    return response;
+  }
+  throw syncError('demo_redirect_failed');
+}
+
 async function downloadAndParseValveMatch(replayUrl, steamId64, matchId, matchTime) {
+  const executable = parserPath();
+  if (!fs.existsSync(executable)) throw syncError('parser_missing');
   const tempDir = path.join(app.getPath('temp'), 'gamestats-valve-sync');
   const demoPath = path.join(tempDir, `${crypto.createHash('sha256').update(`${steamId64}:${matchId}`).digest('hex')}.dem`);
   fs.mkdirSync(tempDir, { recursive: true });
   try {
-    const response = await fetch(replayUrl, { signal: AbortSignal.timeout(120_000), redirect: 'error' });
-    if (!response.ok || !response.body) throw new Error('Valve replay download is unavailable.');
+    const response = await fetchValveReplay(replayUrl);
     const declaredBytes = Number(response.headers.get('content-length') ?? 0);
-    if (declaredBytes > MAX_COMPRESSED_DEMO_BYTES) throw new Error('Valve replay download is too large.');
+    if (declaredBytes > MAX_COMPRESSED_DEMO_BYTES) throw syncError('demo_too_large');
     let compressedBytes = 0;
     let demoBytes = 0;
     const sizeGuards = new Transform({ transform(chunk, _encoding, callback) {
       demoBytes += chunk.length;
-      callback(demoBytes > MAX_DEMO_BYTES ? new Error('Valve replay exceeds the local parser size limit.') : null, chunk);
+      callback(demoBytes > MAX_DEMO_BYTES ? syncError('demo_too_large') : null, chunk);
     } });
     const sourceGuard = new Transform({ transform(chunk, _encoding, callback) {
       compressedBytes += chunk.length;
-      callback(compressedBytes > MAX_COMPRESSED_DEMO_BYTES ? new Error('Valve replay download is too large.') : null, chunk);
+      callback(compressedBytes > MAX_COMPRESSED_DEMO_BYTES ? syncError('demo_too_large') : null, chunk);
     } });
-    await pipeline(Readable.fromWeb(response.body), sourceGuard, unbzip2(), sizeGuards, fs.createWriteStream(demoPath, { flags: 'wx' }));
-    const executable = parserPath();
-    if (!fs.existsSync(executable)) throw new Error('The local CS2 parser is not installed. Update the desktop app.');
+    try { await pipeline(Readable.fromWeb(response.body), sourceGuard, unbzip2(), sizeGuards, fs.createWriteStream(demoPath, { flags: 'wx' })); }
+    catch (error) { throw error?.syncCode ? error : syncError('demo_decompress_failed'); }
     const endedAt = new Date(Number(matchTime) * 1000).toISOString();
-    const { stdout } = await runFile(executable, [demoPath, '--steamid', steamId64, '--queue', 'unknown', '--played-at', endedAt], { windowsHide: true, timeout: 180_000, maxBuffer: 8 * 1024 * 1024 });
-    const payload = JSON.parse(stdout.trim());
-    if (payload?.match?.steamid64 !== steamId64 || !Array.isArray(payload?.rounds) || payload.rounds.length < 1) throw new Error('The local parser returned invalid match data.');
+    let stdout;
+    try { ({ stdout } = await runFile(executable, [demoPath, '--steamid', steamId64, '--queue', 'unknown', '--played-at', endedAt], { windowsHide: true, timeout: 120_000, maxBuffer: 8 * 1024 * 1024 })); }
+    catch (error) { throw syncError(/timed out|killed|ETIMEDOUT/i.test(error?.message ?? '') ? 'parser_timeout' : 'parser_failed'); }
+    let payload;
+    try { payload = JSON.parse(stdout.trim()); } catch { throw syncError('parser_invalid'); }
+    if (payload?.match?.steamid64 !== steamId64 || !Array.isArray(payload?.rounds) || payload.rounds.length < 1) throw syncError('parser_invalid');
     payload.match.external_match_id = `valve-${matchId}`;
     return payload;
   } finally { fs.rmSync(demoPath, { force: true }); }
@@ -194,6 +215,7 @@ async function downloadAndParseValveMatch(replayUrl, steamId64, matchId, matchTi
 
 async function fetchRecentValveMatch(steamId64, options = {}) {
   if (!/^\d{17}$/.test(steamId64)) throw new Error('Invalid linked Steam account.');
+  if (!fs.existsSync(parserPath())) return { failure: 'parser_missing' };
   const info = getLocalInfo();
   if (info.steamId64 !== steamId64) throw new Error('The active local Steam account does not match the linked Steam account.');
   if (!await isSteamRunning()) return { failure: 'steam_not_running' };
@@ -221,12 +243,30 @@ async function fetchRecentValveMatch(steamId64, options = {}) {
     try { asObject = fromBinary(CMsgGCCStrike15_v2_MatchListSchema, bytes); } catch { return { failure: 'history_invalid' }; }
     const processedIds = readProcessedValveMatches()[steamId64];
     const summary = summarizeValveMatchHistory(asObject.matches, processedIds);
-    for (const match of summary.pending) {
-      let payload;
-      try { payload = await downloadAndParseValveMatch(match.demoUrl, steamId64, match.matchId, match.matchTime); }
-      catch { return { failure: 'download_failed', ...summary }; }
-      return { matchId: match.matchId, payload, ...summary };
+    const force = Boolean(options?.force);
+    const failedUntil = valveFailedMatchUntil.get(steamId64) ?? new Map();
+    const pending = (force ? summary.pending : summary.pending.filter(match => (failedUntil.get(match.matchId) ?? 0) <= Date.now())).slice(0, 3);
+    let lastFailure = null;
+    let failedMatches = 0;
+    for (const match of pending) {
+      try {
+        const payload = await downloadAndParseValveMatch(match.demoUrl, steamId64, match.matchId, match.matchTime);
+        failedUntil.delete(match.matchId);
+        if (failedUntil.size) valveFailedMatchUntil.set(steamId64, failedUntil); else valveFailedMatchUntil.delete(steamId64);
+        return { matchId: match.matchId, payload, ...summary };
+      } catch (error) {
+        lastFailure = error?.syncCode ?? 'demo_failed';
+        failedUntil.set(match.matchId, Date.now() + 10 * 60_000);
+        failedMatches += 1;
+        if (['demo_timeout', 'demo_network_error', 'parser_timeout', 'parser_missing'].includes(lastFailure)) break;
+      }
     }
+    if (failedUntil.size) valveFailedMatchUntil.set(steamId64, failedUntil);
+    if (failedMatches) {
+      valveNextCheckAt.set(steamId64, Date.now() + 60_000);
+      return { failure: lastFailure, failedMatches, ...summary };
+    }
+    if (summary.pending.length && pending.length === 0) return { failure: 'demos_unavailable', failedMatches: failedUntil.size, ...summary };
     valveNextCheckAt.set(steamId64, Date.now() + 20_000);
     return { noNewMatches: true, ...summary };
   } finally {
@@ -367,6 +407,7 @@ function handleSteamReturn(value) {
 function handleSecondInstance(commandLine) {
   const returnLink = commandLine.find(value => parseSteamReturnLink(value));
   if (returnLink) handleSteamReturn(returnLink);
+  else showWindow();
 }
 function progress(value,message,failed=false) {
   if(!failed && value<startupProgress)return;
@@ -417,14 +458,44 @@ function startMainWindow() {
   });
   window.webContents.setWindowOpenHandler(({url})=>{if(url.startsWith('https://'))shell.openExternal(url);return {action:'deny'};});
   window.webContents.on('will-navigate',(event,url)=>{
-    try {if(!localOrigins.has(new URL(url).origin)){event.preventDefault();if(url.startsWith('https://'))shell.openExternal(url);}}
+    try {
+      const target = new URL(url);
+      if (localOrigins.has(target.origin)) {
+        if (target.pathname === '/' || target.pathname === '/index.html') {
+          event.preventDefault();
+          if (mainWindow === window) void window.loadURL(`${websiteOrigin}/app/`);
+        }
+        return;
+      }
+      event.preventDefault();
+      if(url.startsWith('https://'))shell.openExternal(url);
+    }
     catch{event.preventDefault();}
   });
-  window.on('close',event=>{if(!allowQuit && tray && startupReady){event.preventDefault();window.hide();}});
+  window.on('close',event=>{
+    if(allowQuit)return;
+    event.preventDefault();
+    if(!startupReady || closeRequestPending)return;
+    closeRequestPending=true;
+    window.show();
+    window.focus();
+    window.webContents.send('gamestats:request-close-confirmation');
+  });
   window.on('closed',()=>{if(mainWindow===window)mainWindow=null;});
   startupTimer=setTimeout(failStartup,45000);
   window.loadURL(`${websiteOrigin}/app/`).catch(()=>{if(mainWindow===window)failStartup();});
 }
+ipcMain.handle('gamestats:resolve-close-request', (event, shouldQuit) => {
+  if (!isTrustedSender(event) || !mainWindow || event.sender !== mainWindow.webContents || !closeRequestPending) return false;
+  closeRequestPending = false;
+  if (shouldQuit === true) {
+    allowQuit = true;
+    app.quit();
+  } else {
+    showWindow();
+  }
+  return true;
+});
 ipcMain.on('gamestats:renderer-ready',event=>{
   if(!mainWindow || event.sender!==mainWindow.webContents || !isTrustedSender(event) || startupFailed)return;
   rendererReady=true;

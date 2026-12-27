@@ -4,6 +4,8 @@ declare global {
   interface Window {
     gameStatsDesktop?: {
       openWebsiteAuth: (mode: 'login' | 'signup') => Promise<void>;
+      resolveCloseRequest: (shouldQuit: boolean) => Promise<boolean>;
+      onCloseRequest: (listener: () => void) => () => void;
       openSteamAuth?: (url: string) => Promise<void>;
       getLocalStatus: () => Promise<{
         steamId64: string | null;
@@ -22,7 +24,8 @@ declare global {
       fetchRecentValveMatch: (steamId64: string, options?: { force?: boolean }) => Promise<{
         deferred?: 'cs2_running' | 'sync_running' | 'cooldown';
         retryInSeconds?: number;
-        failure?: 'steam_not_running' | 'helper_missing' | 'history_timeout' | 'history_unavailable' | 'history_invalid' | 'download_failed';
+        failure?: 'steam_not_running' | 'helper_missing' | 'history_timeout' | 'history_unavailable' | 'history_invalid' | 'demo_url_invalid' | 'demo_expired' | 'demo_http_error' | 'demo_timeout' | 'demo_network_error' | 'demo_redirect_failed' | 'demo_empty' | 'demo_too_large' | 'demo_decompress_failed' | 'parser_missing' | 'parser_timeout' | 'parser_failed' | 'parser_invalid' | 'demo_failed' | 'demos_unavailable';
+        failedMatches?: number;
         noNewMatches?: boolean;
         availableMatches?: number;
         recentMatches?: number;

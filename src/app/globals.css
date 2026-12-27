@@ -320,6 +320,31 @@ body[data-game="tft"]{--accent:#c29aff;--accent-soft:rgba(194,154,255,.13)}
 /* Shared game labels */
 .game-mark{display:grid;place-items:center;width:auto;height:auto;font-size:inherit;font-weight:750;line-height:1;letter-spacing:.015em}
 .module-code{width:37px;height:32px;font-size:12px}
+
+/* Desktop close confirmation */
+.app-close-backdrop{position:fixed;inset:0;z-index:2000;display:grid;place-items:center;padding:20px;background:rgba(5,7,9,.72);backdrop-filter:blur(5px)}
+.app-close-dialog{width:min(440px,100%);padding:26px;border:1px solid #343a42;border-radius:14px;background:#14181c;box-shadow:0 24px 80px #0009}
+.app-close-mark{width:38px;height:38px;display:grid;place-items:center;border:1px solid rgba(240,167,70,.4);border-radius:10px;background:rgba(240,167,70,.1);color:#f0a746}
+.app-close-dialog h2{margin:17px 0 8px;font-size:22px;letter-spacing:-.04em}
+.app-close-dialog p{margin:0;color:#9da6af;font-size:13px;line-height:1.55}
+.app-close-actions{display:flex;justify-content:flex-end;gap:9px;margin-top:22px}
+.app-close-actions button{min-height:40px}
+.app-close-quit{padding:0 14px;border:1px solid #f0a746;border-radius:8px;background:#f0a746;color:#15110a;font:inherit;font-size:12px;font-weight:700;cursor:pointer}
+.app-close-quit:hover{background:#ffbb5a}
+@media(max-width:480px){.app-close-dialog{padding:21px}.app-close-actions{display:grid;grid-template-columns:1fr}.app-close-actions button{width:100%}}
+
+/* Match data gets a clear lead metric and lighter supporting rows. */
+.cs2-workspace-head h2{display:none}
+.cs2-stat-layout:not(.cs2-round-metrics){gap:0;border-top:1px solid var(--line);border-bottom:1px solid var(--line)}
+.cs2-stat-layout:not(.cs2-round-metrics) .cs2-stat-card{min-height:126px;padding:17px 18px;border:0;border-radius:0;background:transparent}
+.cs2-stat-layout:not(.cs2-round-metrics) .cs2-stat-card+.cs2-stat-card{border-left:1px solid var(--line)}
+.cs2-stat-layout:not(.cs2-round-metrics) .cs2-entry-card{grid-column:span 2;border-left:2px solid var(--accent);background:linear-gradient(105deg,var(--accent-soft),transparent 78%)}
+.cs2-stat-layout.cs2-round-metrics{gap:0;margin-top:9px;border-bottom:1px solid var(--line)}
+.cs2-stat-layout.cs2-round-metrics .cs2-stat-card{min-height:112px;padding:15px 18px;border:0;border-radius:0;background:transparent}
+.cs2-stat-layout.cs2-round-metrics .cs2-stat-card+.cs2-stat-card{border-left:1px solid var(--line)}
+.cs2-stat-card strong{font-variant-numeric:tabular-nums}
+@media(max-width:850px){.cs2-stat-layout:not(.cs2-round-metrics) .cs2-stat-card:nth-child(3){border-left:0}.cs2-stat-layout.cs2-round-metrics .cs2-stat-card:nth-child(3){border-left:0}}
+@media(max-width:560px){.cs2-stat-layout:not(.cs2-round-metrics) .cs2-stat-card{min-height:112px;padding:13px 10px}.cs2-stat-layout:not(.cs2-round-metrics) .cs2-stat-card+.cs2-stat-card{border-left:0}.cs2-stat-layout:not(.cs2-round-metrics) .cs2-stat-card:nth-child(even){border-left:1px solid var(--line)}.cs2-stat-layout.cs2-round-metrics .cs2-stat-card{min-height:104px;padding:13px 10px}.cs2-stat-layout.cs2-round-metrics .cs2-stat-card:nth-child(even){border-left:1px solid var(--line)}}
 .game-icon:has(.game-mark){width:21px;height:21px;font-size:10px;background:#20262d}
 .game-tab.active .game-icon:has(.game-mark){background:transparent}
 .game-icon .game-mark{width:auto;height:auto}

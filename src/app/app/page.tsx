@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from 'react';
 import type { CSSProperties, FormEvent } from 'react';
-import { Crown, Download, LockKeyhole, Settings as SettingsIcon, X } from 'lucide-react';
+import { Crown, Download, LockKeyhole, Power, Settings as SettingsIcon, X } from 'lucide-react';
 import DisconnectedGamePanel from '../../components/DisconnectedGamePanel';
 import BrandLogo from '../../components/BrandLogo';
 import LanguagePicker from '../../components/LanguagePicker';
@@ -34,6 +34,7 @@ export default function StatisticsApp(){
   const [game,setGame]=useState<GameId>('cs');
   const [notice,setNotice]=useState('');
   const [desktopApp,setDesktopApp]=useState(false);
+  const [closeConfirmOpen,setCloseConfirmOpen]=useState(false);
   const [desktopWebAuth,setDesktopWebAuth]=useState(false);
   const [authReady,setAuthReady]=useState(false);
   const [authUser,setAuthUser]=useState<{id:string;email?:string}|null>(null);
@@ -63,7 +64,7 @@ export default function StatisticsApp(){
   const t=(key:Parameters<typeof translate>[1],values?:Record<string,string>)=>translate(language,key,values);
   const downloadInstaller=()=>void startInstallerDownload(Boolean(authUser));
   useEffect(()=>{
-    const runningInDesktop=navigator.userAgent.includes('Electron');
+    const runningInDesktop=Boolean(window.gameStatsDesktop)||navigator.userAgent.includes('Electron');
     setDesktopApp(runningInDesktop);
     if(!runningInDesktop){
       const current=new URLSearchParams(window.location.search);
@@ -124,6 +125,22 @@ export default function StatisticsApp(){
     const bridge=(window as Window & {gameStatsDesktop?:{notifyReady?:()=>void}}).gameStatsDesktop;
     bridge?.notifyReady?.();
   },[authReady,desktopApp]);
+  useEffect(()=>{
+    if(!desktopApp)return;
+    const bridge=window.gameStatsDesktop;
+    if(!bridge?.onCloseRequest)return;
+    return bridge.onCloseRequest(()=>setCloseConfirmOpen(true));
+  },[desktopApp]);
+  useEffect(()=>{
+    if(!closeConfirmOpen)return;
+    const onKeyDown=(event:KeyboardEvent)=>{
+      if(event.key!=='Escape')return;
+      setCloseConfirmOpen(false);
+      void window.gameStatsDesktop?.resolveCloseRequest(false);
+    };
+    window.addEventListener('keydown',onKeyDown);
+    return ()=>window.removeEventListener('keydown',onKeyDown);
+  },[closeConfirmOpen]);
   useEffect(()=>{
     if(!authUser)return;
     const params=new URLSearchParams(window.location.search);
@@ -213,14 +230,14 @@ export default function StatisticsApp(){
   const staffLabels:Record<Language,string>={en:'Admin',pl:'Admin',de:'Admin',fr:'Admin',es:'Admin',it:'Admin',ru:'Админ'};
   const premiumLabels:Record<Language,{activate:string;active:string}>={en:{activate:'Activate Premium',active:'Premium active'},pl:{activate:'Aktywuj Premium',active:'Premium aktywne'},de:{activate:'Premium aktivieren',active:'Premium aktiv'},fr:{activate:'Activer Premium',active:'Premium actif'},es:{activate:'Activar Premium',active:'Premium activo'},it:{activate:'Attiva Premium',active:'Premium attivo'},ru:{activate:'Активировать Premium',active:'Premium активен'}};
   const settingsDialog=settingsOpen?<SettingsDialog language={language} onLanguage={setLanguage} brightness={brightness} onBrightness={setBrightness} scale={uiScale} onScale={setUiScale} onClose={()=>setSettingsOpen(false)}>
-    {authUser&&accountRole!=='player'&&<div className="settings-role-version"><span>Version 1.0.18</span><RoleBadge role={accountRole} language={language}/></div>}
+    {authUser&&accountRole!=='player'&&<div className="settings-role-version"><span>Version 1.0.19</span><RoleBadge role={accountRole} language={language}/></div>}
     {authUser&&['admin','head_admin','owner'].includes(accountRole)&&<button className="outline-btn settings-admin" onClick={()=>{setSettingsOpen(false);setStaffView(true);window.history.pushState({},'',`${window.location.pathname}?view=staff`);}}>{staffLabels[language]}</button>}
     {authUser&&<SubscriptionSettings language={language}/>}
     {authUser&&<AccountActions language={language} onLogout={()=>void logout()} onChanged={()=>refreshNavigate('/app/')}/>}
   </SettingsDialog>:null;
   if(!authReady) return <main className="app-only auth-page"><div className="auth-loading"><BrandLogo/>{t('opening')}</div></main>;
   if(!authUser) return <main className={`app-only auth-page ${desktopApp?'desktop-auth':''}`}>
-    <a className="auth-brand" href={desktopApp?'#auth-card':'/'} aria-label="gamestat.eu"><BrandLogo/>gamestat.eu</a>
+    <a className="auth-brand" href={desktopApp?'#auth-card':'/'} onClick={event=>{if(window.gameStatsDesktop){event.preventDefault();document.getElementById('auth-card')?.scrollIntoView({behavior:'smooth'});}}} aria-label="gamestat.eu"><BrandLogo/>gamestat.eu</a>
     <section className="auth-card" id="auth-card">
       <div className="auth-logo"><BrandLogo/></div>
       {!desktopApp&&<div className="section-kicker">{t('account')}</div>}
@@ -239,9 +256,9 @@ export default function StatisticsApp(){
       {!desktopApp&&<a className="auth-back" href="/">{t('back')}</a>}
     </section>
   </main>;
-  if(staffView) return <main className={`app-only theme-${game} ${desktopApp?'desktop-mode':''}`} style={{'--ui-scale':uiScale/100,filter:`brightness(${brightness}%)`} as CSSProperties}><section className="app-body staff-body"><div className="staff-role-current"><span>Version 1.0.18</span><RoleBadge role={accountRole} language={language}/></div><AdminDirectory role={accountRole} language={language} onBack={()=>{setStaffView(false);window.history.pushState({},'',window.location.pathname);}}/></section>{settingsDialog}</main>;
+  if(staffView) return <main className={`app-only theme-${game} ${desktopApp?'desktop-mode':''}`} style={{'--ui-scale':uiScale/100,filter:`brightness(${brightness}%)`} as CSSProperties}><section className="app-body staff-body"><div className="staff-role-current"><span>Version 1.0.19</span><RoleBadge role={accountRole} language={language}/></div><AdminDirectory role={accountRole} language={language} onBack={()=>{setStaffView(false);window.history.pushState({},'',window.location.pathname);}}/></section>{settingsDialog}</main>;
   return <main className={`app-only theme-${game} ${desktopApp?'desktop-mode':''}`} style={{'--ui-scale':uiScale/100,filter:`brightness(${brightness}%)`} as CSSProperties}>
-    <header id="app-topbar" className={`app-topbar ${desktopApp?'desktop-app-topbar':''}`}><a className="brand" href={desktopApp?'#app-topbar':'/'} aria-label="gamestat.eu"><BrandLogo/>gamestat.eu</a>{!desktopApp&&<LanguagePicker language={language} onChange={setLanguage}/>}<div className="app-top-actions"><AccountConnection language={language} status={connection.status} retry={connection.retry}/>{authUser.email&&<span className="app-account-state" title={authUser.email}>{authUser.email}</span>}<button className="premium-activate" onClick={openPremium}>{accountRole==='premium'||['admin','head_admin','owner'].includes(accountRole)?premiumLabels[language].active:premiumLabels[language].activate}</button><button className="outline-btn icon-action" aria-label={t('settings')} title={t('settings')} onClick={()=>setSettingsOpen(true)}><SettingsIcon size={18}/></button>{!desktopApp&&<button className="outline-btn icon-action" aria-label={t('install')} title={t('install')} onClick={install}><Download size={18}/></button>}</div></header>
+    <header id="app-topbar" className={`app-topbar ${desktopApp?'desktop-app-topbar':''}`}><a className="brand" href={desktopApp?'#app-topbar':'/'} onClick={event=>{if(window.gameStatsDesktop){event.preventDefault();window.scrollTo({top:0,behavior:'smooth'});}}} aria-label="gamestat.eu"><BrandLogo/>gamestat.eu</a>{!desktopApp&&<LanguagePicker language={language} onChange={setLanguage}/>}<div className="app-top-actions"><AccountConnection language={language} status={connection.status} retry={connection.retry}/>{authUser.email&&<span className="app-account-state" title={authUser.email}>{authUser.email}</span>}<button className="premium-activate" onClick={openPremium}>{accountRole==='premium'||['admin','head_admin','owner'].includes(accountRole)?premiumLabels[language].active:premiumLabels[language].activate}</button><button className="outline-btn icon-action" aria-label={t('settings')} title={t('settings')} onClick={()=>setSettingsOpen(true)}><SettingsIcon size={18}/></button>{!desktopApp&&<button className="outline-btn icon-action" aria-label={t('install')} title={t('install')} onClick={install}><Download size={18}/></button>}</div></header>
     <section className="app-body">
       {desktopApp&&<div className="desktop-game-switch">{gameSwitch}</div>}{!desktopApp&&<div className="browser-game-switch">{gameSwitch}</div>}
       <div className="app-heading"><div><div className="section-kicker">{activeGame.name.toUpperCase()}</div><h1>{activeGame.name}</h1></div></div>
@@ -250,7 +267,7 @@ export default function StatisticsApp(){
       </div>
     </section>
     <footer className="app-legal">{t('legal')} <a href="https://supercell.com/en/fan-content-policy/" target="_blank" rel="noreferrer">{t('policy')}</a>.</footer>
-    {notice&&<div className="toast" role="status">{notice}</div>}{settingsDialog}{premiumOpen&&<PremiumModal language={language} active={accountRole==='premium'} lifetime={premiumLifetime} hasSubscription={hasSubscription} expiresAt={premiumExpiresAt} staff={['admin','head_admin','owner'].includes(accountRole)} busy={premiumBusy} error={premiumError} onClose={()=>{setPremiumOpen(false);setPremiumError('');}} onBuy={startPremiumCheckout} onManage={openBillingPortal}/>}{premiumActivated&&<div className="premium-modal-backdrop" onClick={()=>setPremiumActivated(false)}><section className="premium-success" role="dialog" aria-modal="true" aria-labelledby="premium-success-title" onClick={event=>event.stopPropagation()}><button className="premium-modal-close" aria-label={language==='pl'?'Zamknij':'Close'} onClick={()=>setPremiumActivated(false)}><X size={19}/></button><div className="premium-success-mark"><Crown size={24}/></div><h2 id="premium-success-title">{language==='pl'?'Dziękujemy za zakup!':language==='de'?'Vielen Dank für deinen Kauf!':language==='fr'?'Merci pour votre achat !':language==='es'?'¡Gracias por tu compra!':language==='it'?'Grazie per il tuo acquisto!':language==='ru'?'Спасибо за покупку!':'Thank you for your purchase!'}</h2><p>{language==='pl'?'Premium zostało aktywowane na Twoim koncie.':language==='de'?'Premium wurde für dein Konto aktiviert.':language==='fr'?'Premium a été activé sur votre compte.':language==='es'?'Premium se ha activado en tu cuenta.':language==='it'?'Premium è stato attivato sul tuo account.':language==='ru'?'Premium активирован на вашем аккаунте.':'Premium has been activated on your account.'}</p><button className="primary-btn" onClick={()=>setPremiumActivated(false)}>{language==='pl'?'Gotowe':'Done'}</button></section></div>}
+    {notice&&<div className="toast" role="status">{notice}</div>}{settingsDialog}{premiumOpen&&<PremiumModal language={language} active={accountRole==='premium'} lifetime={premiumLifetime} hasSubscription={hasSubscription} expiresAt={premiumExpiresAt} staff={['admin','head_admin','owner'].includes(accountRole)} busy={premiumBusy} error={premiumError} onClose={()=>{setPremiumOpen(false);setPremiumError('');}} onBuy={startPremiumCheckout} onManage={openBillingPortal}/>}{premiumActivated&&<div className="premium-modal-backdrop" onClick={()=>setPremiumActivated(false)}><section className="premium-success" role="dialog" aria-modal="true" aria-labelledby="premium-success-title" onClick={event=>event.stopPropagation()}><button className="premium-modal-close" aria-label={language==='pl'?'Zamknij':'Close'} onClick={()=>setPremiumActivated(false)}><X size={19}/></button><div className="premium-success-mark"><Crown size={24}/></div><h2 id="premium-success-title">{language==='pl'?'Dziękujemy za zakup!':language==='de'?'Vielen Dank für deinen Kauf!':language==='fr'?'Merci pour votre achat !':language==='es'?'¡Gracias por tu compra!':language==='it'?'Grazie per il tuo acquisto!':language==='ru'?'Спасибо за покупку!':'Thank you for your purchase!'}</h2><p>{language==='pl'?'Premium zostało aktywowane na Twoim koncie.':language==='de'?'Premium wurde für dein Konto aktiviert.':language==='fr'?'Premium a été activé sur votre compte.':language==='es'?'Premium se ha activado en tu cuenta.':language==='it'?'Premium è stato attivato sul tuo account.':language==='ru'?'Premium активирован на вашем аккаунте.':'Premium has been activated on your account.'}</p><button className="primary-btn" onClick={()=>setPremiumActivated(false)}>{language==='pl'?'Gotowe':'Done'}</button></section></div>}{desktopApp&&closeConfirmOpen&&<div className="app-close-backdrop" onMouseDown={event=>{if(event.target===event.currentTarget){setCloseConfirmOpen(false);void window.gameStatsDesktop?.resolveCloseRequest(false);}}}><section className="app-close-dialog" role="alertdialog" aria-modal="true" aria-labelledby="app-close-title" aria-describedby="app-close-description"><div className="app-close-mark"><Power size={20}/></div><h2 id="app-close-title">{language==='pl'?'Zamknąć gamestat.eu?':'Close gamestat.eu?'}</h2><p id="app-close-description">{language==='pl'?'Aplikacja może działać w tle. Zamknięcie całkowicie zakończy synchronizację i proces aplikacji.':'The app can keep running in the background. Closing it fully stops syncing and exits the app.'}</p><div className="app-close-actions"><button className="outline-btn" onClick={()=>{setCloseConfirmOpen(false);void window.gameStatsDesktop?.resolveCloseRequest(false);}}>{language==='pl'?'Wróć do aplikacji':'Keep open'}</button><button className="app-close-quit" onClick={()=>void window.gameStatsDesktop?.resolveCloseRequest(true)}>{language==='pl'?'Zamknij całkowicie':'Close completely'}</button></div></section></div>}
   </main>;
 }
 

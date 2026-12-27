@@ -26,7 +26,7 @@ function summarizeValveMatchHistory(rawMatches, processedIds = [], nowSeconds = 
 
   const recent = valid.filter(match => match.matchTime >= nowSeconds - 14 * 86400);
   const downloadable = recent.filter(match => match.demoUrl);
-  const pending = downloadable.filter(match => !processed.has(match.matchId)).sort((a, b) => a.matchTime - b.matchTime);
+  const pending = downloadable.filter(match => !processed.has(match.matchId)).sort((a, b) => b.matchTime - a.matchTime);
   const processedMatches = downloadable.filter(match => processed.has(match.matchId)).length;
   const diagnostic = source.length === 0 ? 'no_history'
     : recent.length === 0 ? 'no_recent_matches'

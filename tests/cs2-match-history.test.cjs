@@ -9,9 +9,9 @@ const match = (id, secondsAgo, demo = replay(1)) => ({
   roundstatsall: demo ? [{ map: demo }] : [],
 });
 
-test('selects recent downloadable matches in chronological order', () => {
+test('tries the newest downloadable match first', () => {
   const result = summarizeValveMatchHistory([match(3, 60), match(1, 180), match(2, 120)], [], now);
-  assert.deepEqual(result.pending.map(item => item.matchId), ['1', '2', '3']);
+  assert.deepEqual(result.pending.map(item => item.matchId), ['3', '2', '1']);
   assert.equal(result.availableMatches, 3);
   assert.equal(result.recentMatches, 3);
   assert.equal(result.demoMatches, 3);
@@ -29,10 +29,12 @@ test('separates no history, old matches, missing demos and already synced matche
 
 test('rejects replay addresses outside the Valve demo host and expected path', () => {
   assert.equal(isValveReplayUrl(replay(1)), true);
+  assert.equal(isValveReplayUrl('http://replay193.valve.net/730/003859805942623240529_1206717076.dem.bz2'), true);
   for (const address of [
     'https://evil.example/730/match.dem.bz2',
     'https://replay1.valve.net:8443/730/match.dem.bz2',
     'https://replay1.valve.net/730/../other.dem.bz2',
+    'https://replay1.valve.net/730/match.dem.bz2?download=1',
     'https://user@replay1.valve.net/730/match.dem.bz2',
     'file:///730/match.dem.bz2',
   ]) assert.equal(isValveReplayUrl(address), false, address);

@@ -19,7 +19,7 @@ contextBridge.exposeInMainWorld('gameStatsDesktop', {
   getLocalStatus: () => ipcRenderer.invoke('gamestats:get-local-status'),
   parseLocalReplay: (request) => ipcRenderer.invoke('gamestats:parse-local-replay', request),
   markReplayProcessed: (hash) => ipcRenderer.invoke('gamestats:mark-replay-processed', hash),
-  fetchRecentValveMatch: (steamId64) => ipcRenderer.invoke('gamestats:fetch-recent-valve-match', steamId64),
+  fetchRecentValveMatch: (steamId64, options) => ipcRenderer.invoke('gamestats:fetch-recent-valve-match', steamId64, options),
   markValveMatchProcessed: (request) => ipcRenderer.invoke('gamestats:mark-valve-match-processed', request),
   onSteamAuthResult: (listener) => {
     steamAuthListeners.add(listener);

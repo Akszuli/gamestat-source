@@ -40,6 +40,32 @@ const metricCopy: Partial<Record<Language, Record<string, string>>> = {
   en: { kast: 'KAST', hs: 'Headshot rate', trades: 'Trade kills', sides: 'CT / T win rate', force: 'Force-buy rate', kills: 'kills', tradeHint: 'Eliminations avenging a teammate', kastHint: 'Rounds with a kill, assist, survival or trade' },
   pl: { kast: 'KAST', hs: 'Strzały w głowę', trades: 'Trade kille', sides: 'Wygrane CT / T', force: 'Force buy', kills: 'zabójstw', tradeHint: 'Zabójstwa po eliminacji członka drużyny', kastHint: 'Rundy z killem, asystą, przeżyciem lub wymianą' },
 };
+const syncCopy: Record<'pl' | 'en', Record<string, string>> = {
+  pl: {
+    checkNow: 'Sprawdź teraz', checkingNow: 'Sprawdzam…', steamNotRunning: 'Uruchom Steam i zaloguj się na konto połączone z GameStats.',
+    historyTimeout: 'Steam nie odpowiedział na czas. Upewnij się, że Steam działa, CS2 jest zamknięte, i spróbuj ponownie.',
+    historyUnavailable: 'Nie udało się odczytać historii Steam. Uruchom ponownie Steam, zamknij CS2 i sprawdź ponownie.',
+    historyInvalid: 'Steam zwrócił nieprawidłową historię. Uruchom ponownie Steam i spróbuj jeszcze raz.',
+    helperMissing: 'Brakuje składnika do odczytu meczów Steam. Zainstaluj najnowszą wersję aplikacji.',
+    downloadFailed: 'Steam udostępnił mecz, ale nie udało się pobrać lub odczytać dema. Sprawdź ponownie za chwilę.',
+    noHistory: 'Steam nie zwrócił historii meczów. Zaloguj się do Steam i uruchom CS2 przynajmniej raz.',
+    noRecentMatches: 'Steam nie zwrócił meczu z ostatnich 14 dni. Dostępna historia zależy od Steam.',
+    noReplays: 'Steam zwrócił mecze, ale nie udostępnił plików dem do pobrania.',
+    alreadySynced: 'Dostępne mecze zostały już zsynchronizowane.',
+  },
+  en: {
+    checkNow: 'Check now', checkingNow: 'Checking…', steamNotRunning: 'Open Steam and sign in to the account linked to GameStats.',
+    historyTimeout: 'Steam did not respond in time. Keep Steam running, close CS2, and try again.',
+    historyUnavailable: 'Could not read Steam match history. Restart Steam, close CS2, and try again.',
+    historyInvalid: 'Steam returned invalid match history. Restart Steam and try again.',
+    helperMissing: 'The Steam match reader is missing. Install the latest app version.',
+    downloadFailed: 'Steam listed a match, but its demo could not be downloaded or read. Try again shortly.',
+    noHistory: 'Steam returned no match history. Sign in to Steam and launch CS2 at least once.',
+    noRecentMatches: 'Steam returned no match from the last 14 days. Available history depends on Steam.',
+    noReplays: 'Steam returned matches but did not provide downloadable demo files.',
+    alreadySynced: 'All available matches have already been synced.',
+  },
+};
 export default function Cs2StatsPanel({ language, role }: { language: Language; role: AccountRole }) {
   const isDesktop = typeof window !== 'undefined' && Boolean(window.gameStatsDesktop);
   const [steamProfile, setSteamProfile] = useState<{ steamid64: string; persona_name: string; avatar_url: string | null; connected_at?: string } | null>(null);
@@ -56,10 +82,12 @@ export default function Cs2StatsPanel({ language, role }: { language: Language; 
   const [showSyncDetails,setShowSyncDetails]=useState(true);
   const [desktopStatus, setDesktopStatus] = useState<Awaited<ReturnType<NonNullable<Window['gameStatsDesktop']>['getLocalStatus']>> | null>(null);
   const [syncMessage, setSyncMessage] = useState('');
+  const [syncBusy, setSyncBusy] = useState(false);
   const syncRunning = useRef(false);
+  const forceValveSync = useRef(false);
   const [refreshVersion, setRefreshVersion] = useState(0);
   const premium = role === 'premium' || role === 'admin' || role === 'head_admin' || role === 'owner';
-  const t = (key: string) => copy[language][key] ?? copy.en[key] ?? metricCopy[language]?.[key] ?? metricCopy.en?.[key] ?? key;
+  const t = (key: string) => copy[language][key] ?? copy.en[key] ?? metricCopy[language]?.[key] ?? metricCopy.en?.[key] ?? (language === 'pl' ? syncCopy.pl[key] : syncCopy.en[key]) ?? syncCopy.en[key] ?? key;
   const ratioText = '—';
   useEffect(()=>{
     const prefs=readDisplay();setPeriod(prefs.defaultPeriod);setMode(prefs.defaultQueue);setHideSteamId(prefs.hideSteamId);
@@ -272,6 +300,7 @@ export default function Cs2StatsPanel({ language, role }: { language: Language; 
     const synchronize = async () => {
       if (syncRunning.current) return;
       syncRunning.current = true;
+      if (active) { setSyncBusy(true); setSyncMessage(t('syncing')); }
       try {
         const status = await bridge.getLocalStatus();
         if (!active) return;
@@ -299,10 +328,21 @@ export default function Cs2StatsPanel({ language, role }: { language: Language; 
             return;
           }
         }
-        const valveMatch = await bridge.fetchRecentValveMatch(steamProfile.steamid64);
+        const force = forceValveSync.current;
+        forceValveSync.current = false;
+        const valveMatch = await bridge.fetchRecentValveMatch(steamProfile.steamid64, { force });
         if (valveMatch.deferred === 'cs2_running') { if (active) setSyncMessage(t('cs2Open')); return; }
         if (valveMatch.deferred === 'cooldown' || valveMatch.deferred === 'sync_running') { if (active) setSyncMessage(t('steamCooldown')); return; }
-        if (valveMatch.noNewMatches || !valveMatch.payload || !valveMatch.matchId) { if (active) setSyncMessage(t('noValveMatches')); return; }
+        if (valveMatch.failure) {
+          const failureKeys: Record<string, string> = { steam_not_running: 'steamNotRunning', history_timeout: 'historyTimeout', history_unavailable: 'historyUnavailable', history_invalid: 'historyInvalid', helper_missing: 'helperMissing', download_failed: 'downloadFailed' };
+          if (active) setSyncMessage(t(failureKeys[valveMatch.failure] ?? 'syncFailed'));
+          return;
+        }
+        if (valveMatch.noNewMatches || !valveMatch.payload || !valveMatch.matchId) {
+          const diagnostics: Record<string, string> = { no_history: 'noHistory', no_recent_matches: 'noRecentMatches', no_replays: 'noReplays', already_synced: 'alreadySynced' };
+          if (active) setSyncMessage(t(diagnostics[valveMatch.diagnostic ?? ''] ?? 'noValveMatches'));
+          return;
+        }
         if (active) setSyncMessage(t('syncing'));
         await upload(valveMatch.payload);
         await bridge.markValveMatchProcessed({ steamId64: steamProfile.steamid64, matchId: valveMatch.matchId });
@@ -312,19 +352,24 @@ export default function Cs2StatsPanel({ language, role }: { language: Language; 
           const detail = error instanceof Error ? error.message : '';
           setSyncMessage(/Keep Steam running|Steam account not connected|Steam is not running/i.test(detail) ? t('steamNeeds') : t('syncFailed'));
         }
-      } finally { syncRunning.current = false; }
+      } finally { syncRunning.current = false; if (active) setSyncBusy(false); }
     };
     void synchronize();
     const timer = window.setInterval(() => { void synchronize(); }, 60000);
     return () => { active = false; window.clearInterval(timer); };
   }, [steamProfile, language, refreshVersion]);
+  const checkSteamNow = () => {
+    if (syncBusy || !steamProfile) return;
+    forceValveSync.current = true;
+    setRefreshVersion(value => value + 1);
+  };
   const stats = useMemo(() => steamProfile ? calculateCs2Stats(matches, steamProfile.steamid64) : null, [matches, steamProfile]);
   const percentage = (value: number | null | undefined) => value === null || value === undefined ? '—' : `${(value * 100).toFixed(1)}%`;
   const rateClass = (value: number | null | undefined) => value === null || value === undefined ? 'cs2-empty-value' : value >= 0.5 ? 'cs2-rate-good' : 'cs2-rate-bad';
   const hasMatches = matches.length > 0;
   return <div className="cs2-workspace">
-    <header className="cs2-workspace-head"><div><div className="section-kicker">COUNTER-STRIKE 2</div><h2>Counter-Strike 2</h2><p>{dataBusy ? (language === 'pl' ? 'Wczytuję dane meczów…' : 'Loading match data…') : steamProfile ? (hasMatches ? t('localOnly') : (language === 'pl' ? 'Połączono Steam. Aplikacja sprawdza lokalne powtórki CS2.' : 'Steam is linked. The app checks local CS2 replays.')) : (language === 'pl' ? 'Zaloguj się do GameStats, a następnie połącz konto Steam w aplikacji.' : 'Sign in to GameStats, then link Steam in the desktop app.')}</p></div><div className="cs2-steam-connect">{steamProfile ? <div className="cs2-steam-identity">{steamProfile.avatar_url && <img src={steamProfile.avatar_url} alt=""/>}<span><b>{steamProfile.persona_name}</b>{!hideSteamId&&<small>{steamProfile.steamid64}</small>}</span></div> : isDesktop ? <button className="outline-btn" type="button" disabled={steamBusy} onClick={connectSteam}>{steamBusy ? <LoaderCircle size={16} className="spin"/> : <LogIn size={16}/>}Sign in with Steam</button> : <span className="cs2-preview-label">{language === 'pl' ? 'Podgląd demonstracyjny' : 'Static preview'}</span>}{steamMessage && <small role="status">{steamMessage}</small>}{syncMessage && (showSyncDetails || [t('syncFailed'),t('steamNeeds'),t('mismatch'),t('noSteam')].includes(syncMessage)) && <small role="status"><RefreshCw size={13}/> {syncMessage}</small>}</div></header>
-    {isDesktop && <section className="cs2-onboarding"><h3>{language==='pl'?'Synchronizacja na tym komputerze':'Sync on this PC'}</h3><div><span>{language==='pl'?'Steam':'Steam'}</span><b>{desktopStatus?.personaName || (desktopStatus?.steamFound ? t('syncing') : t('noSteam'))}</b></div><div><span>{language==='pl'?'CS2 GSI':'CS2 GSI'}</span><b>{desktopStatus?.gsiReady ? t('gsiReady') : (language==='pl'?'Oczekiwanie na instalację CS2':'Waiting for CS2 installation')}</b></div><div><span>{language==='pl'?'Pliki lokalne':'Local replay files'}</span><b>{desktopStatus?.pendingCount ?? 0} / {desktopStatus?.replayCount ?? 0}</b></div>{desktopStatus?.lastGsiAt && <small>{t('lastSync')}: {new Date(desktopStatus.lastGsiAt).toLocaleString(language)}</small>}</section>}
+    <header className="cs2-workspace-head"><div><div className="section-kicker">COUNTER-STRIKE 2</div><h2>Counter-Strike 2</h2><p>{dataBusy ? (language === 'pl' ? 'Wczytuję dane meczów…' : 'Loading match data…') : steamProfile ? (hasMatches ? t('localOnly') : (language === 'pl' ? 'Połączono Steam. Aplikacja sprawdza lokalne powtórki CS2.' : 'Steam is linked. The app checks local CS2 replays.')) : (language === 'pl' ? 'Zaloguj się do GameStats, a następnie połącz konto Steam w aplikacji.' : 'Sign in to GameStats, then link Steam in the desktop app.')}</p></div><div className="cs2-steam-connect">{steamProfile ? <div className="cs2-steam-identity">{steamProfile.avatar_url && <img src={steamProfile.avatar_url} alt=""/>}<span><b>{steamProfile.persona_name}</b>{!hideSteamId&&<small>{steamProfile.steamid64}</small>}</span></div> : isDesktop ? <button className="outline-btn" type="button" disabled={steamBusy} onClick={connectSteam}>{steamBusy ? <LoaderCircle size={16} className="spin"/> : <LogIn size={16}/>}Sign in with Steam</button> : <span className="cs2-preview-label">{language === 'pl' ? 'Podgląd demonstracyjny' : 'Static preview'}</span>}{steamMessage && <small role="status">{steamMessage}</small>}{!isDesktop && syncMessage && (showSyncDetails || [t('syncFailed'),t('steamNeeds'),t('mismatch'),t('noSteam')].includes(syncMessage)) && <small role="status"><RefreshCw size={13}/> {syncMessage}</small>}</div></header>
+    {isDesktop && <section className="cs2-onboarding"><div className="cs2-onboarding-head"><h3>{language==='pl'?'Synchronizacja na tym komputerze':'Sync on this PC'}</h3><button className="outline-btn" type="button" onClick={checkSteamNow} disabled={syncBusy || !steamProfile || desktopStatus?.steamId64 !== steamProfile.steamid64}><RefreshCw size={14} className={syncBusy?'spin':''}/>{syncBusy?t('checkingNow'):t('checkNow')}</button></div><div><span>{language==='pl'?'Steam':'Steam'}</span><b>{desktopStatus?.personaName || (desktopStatus?.steamFound ? t('syncing') : t('noSteam'))}</b></div><div><span>{language==='pl'?'CS2 GSI':'CS2 GSI'}</span><b>{desktopStatus?.gsiReady ? t('gsiReady') : (language==='pl'?'Oczekiwanie na instalację CS2':'Waiting for CS2 installation')}</b></div><div><span>{language==='pl'?'Pliki lokalne':'Local replay files'}</span><b>{desktopStatus?.pendingCount ?? 0} / {desktopStatus?.replayCount ?? 0}</b></div>{syncMessage&&<small className="cs2-sync-diagnostic" role="status">{syncMessage}</small>}{desktopStatus?.lastGsiAt && <small>{t('lastSync')}: {new Date(desktopStatus.lastGsiAt).toLocaleString(language)}</small>}</section>}
     {!isDesktop && <section className="cs2-preview-grid" aria-label={language === 'pl' ? 'Podgląd statystyk' : 'Statistics preview'}><div className="cs2-stat-layout"><section className="cs2-stat-card cs2-entry-card"><div className="cs2-card-label">{t('entry')} <span>VS</span> {t('bait')}</div><div className="cs2-duel-bar"><i style={{width:'61.5%'}}/><i style={{width:'38.5%'}}/></div><div className="cs2-duel-value cs2-rate-good">61.5% {t('entry')}</div><small>16 / 10</small></section><section className="cs2-stat-card"><div className="cs2-card-label">{t('eco')}</div><strong className="cs2-rate-good">54.2%</strong><div className="cs2-stat-rule"/><small>24 rounds</small></section><section className="cs2-stat-card"><div className="cs2-card-label">{t('full')}</div><strong className="cs2-rate-bad">47.8%</strong><div className="cs2-stat-rule"/><small>46 rounds</small></section><section className="cs2-stat-card cs2-adr-card"><div className="cs2-card-label">{t('adr')}</div><strong className="cs2-empty-value">83.6</strong><div className="cs2-mode-switch"><button className="selected">{t('premier')}</button><button>{t('competitive')}</button><button>{t('wingman')}</button></div></section></div><section className="cs2-weapons"><div className="cs2-card-label">{t('weapons')}</div><div className="cs2-weapon-row"><span>AK-47</span><b>34.2</b></div><div className="cs2-weapon-row"><span>M4A1-S</span><b>29.7</b></div><div className="cs2-weapon-row"><span>AWP</span><b>41.3</b></div></section><p className="cs2-data-honesty">{language === 'pl' ? 'Przykładowy widok. Aplikacja desktopowa pokazuje statystyki sparsowane z Twoich meczów.' : 'Example view. The desktop app shows statistics parsed from your own matches.'}</p></section>}
     {isDesktop && steamProfile && hasMatches && <><div className="cs2-filters"><label>{t('period')}<select value={period} onChange={event => setPeriod(event.target.value as Period)}>{(['today','week','fortnight','connected'] as Period[]).map(value => { const days = steamProfile.connected_at ? Math.max(0, Math.floor((Date.now() - new Date(steamProfile.connected_at!).getTime()) / 86400_000)) : 0; return <option key={value} value={value}>{value === 'connected' ? `${t(value)} (${days} ${language === 'pl' ? 'dni' : 'days'})` : t(value)}</option>; })}</select></label><label>{t('mode')}<select value={mode} onChange={event => setMode(event.target.value as Mode)}>{(['all','premier','competitive','wingman','unknown'] as Mode[]).map(value => <option key={value} value={value}>{t(value)}</option>)}</select></label>{premium && <label>{t('map')}<select value={map} onChange={event => setMap(event.target.value)}>{['all','Mirage','Inferno','Dust II','Ancient','Anubis','Nuke','Overpass','Vertigo','Train'].map(value => <option key={value} value={value}>{value === 'all' ? t('allMaps') : value}</option>)}</select></label>}</div>
     <div className="cs2-stat-layout">

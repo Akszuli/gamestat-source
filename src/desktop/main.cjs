@@ -9,6 +9,7 @@ const { pipeline } = require('node:stream/promises');
 const { execFileSync, execFile } = require('node:child_process');
 const { promisify } = require('node:util');
 const { parseSteamReturnLink } = require('./steam-return.cjs');
+const { summarizeValveMatchHistory } = require('./cs2-match-history.cjs');
 const runFile = promisify(execFile);
 const unbzip2 = require('unbzip2-stream');
 const csgoProto = import('csgo-protobuf');
@@ -153,13 +154,10 @@ async function isCs2Running() {
   } catch { return false; }
 }
 
-function isValveReplayUrl(value) {
+async function isSteamRunning() {
   try {
-    const url = new URL(value);
-    return ['http:', 'https:'].includes(url.protocol)
-      && /^replay\d+\.valve\.net$/i.test(url.hostname)
-      && /^\/730\/[a-z0-9_.-]+\.dem\.bz2$/i.test(url.pathname)
-      && !url.username && !url.password;
+    const { stdout } = await runFile('tasklist.exe', ['/FI', 'IMAGENAME eq steam.exe', '/NH', '/FO', 'CSV'], { windowsHide: true, timeout: 5000, maxBuffer: 128 * 1024 });
+    return stdout.toLowerCase().includes('"steam.exe"');
   } catch { return false; }
 }
 
@@ -194,44 +192,43 @@ async function downloadAndParseValveMatch(replayUrl, steamId64, matchId, matchTi
   } finally { fs.rmSync(demoPath, { force: true }); }
 }
 
-async function fetchRecentValveMatch(steamId64) {
+async function fetchRecentValveMatch(steamId64, options = {}) {
   if (!/^\d{17}$/.test(steamId64)) throw new Error('Invalid linked Steam account.');
   const info = getLocalInfo();
   if (info.steamId64 !== steamId64) throw new Error('The active local Steam account does not match the linked Steam account.');
+  if (!await isSteamRunning()) return { failure: 'steam_not_running' };
   if (await isCs2Running()) return { deferred: 'cs2_running' };
   const nextCheckAt = valveNextCheckAt.get(steamId64) ?? 0;
-  if (Date.now() < nextCheckAt) return { deferred: 'cooldown', retryInSeconds: Math.ceil((nextCheckAt - Date.now()) / 1000) };
+  if (!Boolean(options?.force) && Date.now() < nextCheckAt) return { deferred: 'cooldown', retryInSeconds: Math.ceil((nextCheckAt - Date.now()) / 1000) };
   if (valveSyncLocks.has(steamId64)) return { deferred: 'sync_running' };
   valveSyncLocks.add(steamId64);
   const matchListPath = path.join(app.getPath('temp'), `gamestats-match-list-${crypto.randomUUID()}.bin`);
   try {
     const helperDirectory = steamGcHelperDirectory();
     const helperPath = path.join(helperDirectory, 'boiler-writter.exe');
-    if (!fs.existsSync(helperPath)) throw new Error('The local Steam match helper is not installed. Update the desktop app.');
+    if (!fs.existsSync(helperPath)) return { failure: 'helper_missing' };
     try { await runFile(helperPath, [matchListPath], { cwd: helperDirectory, windowsHide: true, timeout: 90_000, maxBuffer: 1024 * 1024 }); }
     catch (error) {
       const message = error instanceof Error ? error.message : '';
-      if (/timed out|killed|ETIMEDOUT/i.test(message)) throw new Error('Steam did not return match history in time. Close CS2 and try again later.');
-      throw new Error('Could not read match history from Steam. Keep Steam running and close CS2 before syncing.');
+      if (/timed out|killed|ETIMEDOUT/i.test(message)) return { failure: 'history_timeout' };
+      return { failure: 'history_unavailable' };
     }
-    const bytes = await fs.promises.readFile(matchListPath);
-    if (!bytes.length || bytes.length > 8 * 1024 * 1024) throw new Error('Steam returned an empty or invalid match list.');
+    let bytes;
+    try { bytes = await fs.promises.readFile(matchListPath); } catch { return { failure: 'history_unavailable' }; }
+    if (!bytes.length || bytes.length > 8 * 1024 * 1024) return { failure: 'history_invalid' };
     const { fromBinary, CMsgGCCStrike15_v2_MatchListSchema } = await csgoProto;
-    const asObject = fromBinary(CMsgGCCStrike15_v2_MatchListSchema, bytes);
-    const processed = new Set(Array.isArray(readProcessedValveMatches()[steamId64]) ? readProcessedValveMatches()[steamId64] : []);
-    const matches = (asObject.matches ?? []).map(match => {
-      const matchId = String(match.matchid ?? '');
-      const roundStats = Array.isArray(match.roundstatsall) ? match.roundstatsall : [];
-      const demoUrl = roundStats.map(round => round.map).find(value => typeof value === 'string' && isValveReplayUrl(value));
-      return { matchId, matchTime: Number(match.matchtime ?? 0), demoUrl };
-    }).filter(match => /^\d{1,20}$/.test(match.matchId) && match.matchTime >= Math.floor(Date.now() / 1000) - 14 * 86400 && match.matchTime <= Math.floor(Date.now() / 1000) + 300 && !processed.has(match.matchId) && match.demoUrl)
-      .sort((a, b) => a.matchTime - b.matchTime);
-    for (const match of matches) {
-      const payload = await downloadAndParseValveMatch(match.demoUrl, steamId64, match.matchId, match.matchTime);
-      return { matchId: match.matchId, payload };
+    let asObject;
+    try { asObject = fromBinary(CMsgGCCStrike15_v2_MatchListSchema, bytes); } catch { return { failure: 'history_invalid' }; }
+    const processedIds = readProcessedValveMatches()[steamId64];
+    const summary = summarizeValveMatchHistory(asObject.matches, processedIds);
+    for (const match of summary.pending) {
+      let payload;
+      try { payload = await downloadAndParseValveMatch(match.demoUrl, steamId64, match.matchId, match.matchTime); }
+      catch { return { failure: 'download_failed', ...summary }; }
+      return { matchId: match.matchId, payload, ...summary };
     }
-    valveNextCheckAt.set(steamId64, Date.now() + 5 * 60_000);
-    return { noNewMatches: true, availableMatches: (asObject.matches ?? []).length };
+    valveNextCheckAt.set(steamId64, Date.now() + 20_000);
+    return { noNewMatches: true, ...summary };
   } finally {
     valveSyncLocks.delete(steamId64);
     fs.rmSync(matchListPath, { force: true });
@@ -338,9 +335,9 @@ ipcMain.handle('gamestats:mark-replay-processed', (event, hash) => {
   return true;
 });
 
-ipcMain.handle('gamestats:fetch-recent-valve-match', async (event, steamId64) => {
+ipcMain.handle('gamestats:fetch-recent-valve-match', async (event, steamId64, options) => {
   if (!isTrustedSender(event)) throw new Error('Untrusted app page.');
-  return await fetchRecentValveMatch(steamId64);
+  return await fetchRecentValveMatch(steamId64, options);
 });
 
 ipcMain.handle('gamestats:mark-valve-match-processed', (event, { steamId64, matchId }) => {

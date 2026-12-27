@@ -19,11 +19,16 @@ declare global {
       }>;
       parseLocalReplay: (request: { hash: string; steamId64: string; queue: 'premier' | 'competitive' | 'wingman' | 'unknown' }) => Promise<{ alreadyProcessed: boolean; hash?: string; payload?: { match: Record<string, unknown>; rounds: Array<Record<string, unknown>> } }>;
       markReplayProcessed: (hash: string) => Promise<boolean>;
-      fetchRecentValveMatch: (steamId64: string) => Promise<{
+      fetchRecentValveMatch: (steamId64: string, options?: { force?: boolean }) => Promise<{
         deferred?: 'cs2_running' | 'sync_running' | 'cooldown';
         retryInSeconds?: number;
+        failure?: 'steam_not_running' | 'helper_missing' | 'history_timeout' | 'history_unavailable' | 'history_invalid' | 'download_failed';
         noNewMatches?: boolean;
         availableMatches?: number;
+        recentMatches?: number;
+        demoMatches?: number;
+        processedMatches?: number;
+        diagnostic?: 'no_history' | 'no_recent_matches' | 'no_replays' | 'already_synced' | null;
         matchId?: string;
         payload?: { match: Record<string, unknown>; rounds: Array<Record<string, unknown>> };
       }>;

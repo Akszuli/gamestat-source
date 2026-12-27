@@ -43,6 +43,7 @@ jobs:
           node --test tests/steam-openid.test.mjs
           node --test tests/steam-return.test.cjs
           node --test tests/cs2-analytics.test.cjs
+          node --test tests/cs2-match-history.test.cjs
           python -m unittest discover -s tests
           npm run build
       - name: Bundle CS2 parser

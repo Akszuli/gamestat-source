@@ -1,0 +1,86 @@
+name: Publish Windows installer
+
+on:
+  push:
+    tags:
+      - 'v*'
+
+permissions:
+  contents: write
+  id-token: write
+  attestations: write
+
+jobs:
+  windows-installer:
+    runs-on: windows-latest
+    env:
+      NEXT_PUBLIC_SUPABASE_URL: ${{ vars.NEXT_PUBLIC_SUPABASE_URL }}
+      NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY: ${{ vars.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY }}
+      NEXT_PUBLIC_DEMO_API_URL: ${{ vars.NEXT_PUBLIC_DEMO_API_URL }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Validate release configuration
+        shell: pwsh
+        run: |
+          $version = (Get-Content desktop/package.json -Raw | ConvertFrom-Json).version
+          if ($env:GITHUB_REF_NAME -ne "v$version") { throw 'Tag must match desktop/package.json version.' }
+          if (!$env:NEXT_PUBLIC_SUPABASE_URL -or !$env:NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY) { throw 'Configure public Supabase repository variables before releasing.' }
+      - name: Install dependencies
+        run: |
+          npm ci
+          npm ci --prefix desktop
+      - name: Test and build the panel
+        run: |
+          node --test tests/premium-payments.test.cjs
+          python -m unittest discover -s tests
+          npm run build
+      - name: Bundle CS2 parser
+        shell: pwsh
+        run: |
+          python -m pip install -r tools/requirements-demo.txt pyinstaller
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          python -m PyInstaller --clean --onefile --name gamestats-parser --distpath desktop-parser-dist tools/parse_local_demo.py
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+      - name: Package Windows installer
+        env:
+          CSC_LINK: ${{ secrets.WINDOWS_SIGNING_PFX_BASE64 }}
+          CSC_KEY_PASSWORD: ${{ secrets.WINDOWS_SIGNING_PASSWORD }}
+        shell: pwsh
+        run: |
+          if ([bool]$env:CSC_LINK -ne [bool]$env:CSC_KEY_PASSWORD) { throw 'Provide both signing secrets or neither.' }
+          npm --prefix desktop run dist
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+      - name: Verify and checksum installer
+        id: artifact
+        shell: pwsh
+        env:
+          SIGNING_CONFIGURED: ${{ secrets.WINDOWS_SIGNING_PFX_BASE64 != '' }}
+        run: |
+          $version = $env:GITHUB_REF_NAME.Substring(1)
+          $source = "desktop-dist/gamestats.eu Setup $version.exe"
+          if (!(Test-Path -LiteralPath $source)) { throw "Missing installer: $source" }
+          if ($env:SIGNING_CONFIGURED -eq 'true' -and (Get-AuthenticodeSignature -LiteralPath $source).Status -ne 'Valid') { throw 'Installer signature is invalid.' }
+          $name = "gamestats-setup-$version.exe"
+          Copy-Item -LiteralPath $source -Destination "desktop-dist/$name"
+          $hash = (Get-FileHash -Algorithm SHA256 -LiteralPath "desktop-dist/$name").Hash.ToLowerInvariant()
+          "$hash  $name" | Set-Content -Encoding ascii desktop-dist/SHA256SUMS.txt
+          "path=desktop-dist/$name" >> $env:GITHUB_OUTPUT
+      - name: Attest installer provenance
+        if: ${{ !github.event.repository.private }}
+        uses: actions/attest-build-provenance@v3
+        with:
+          subject-path: ${{ steps.artifact.outputs.path }}
+      - name: Publish release
+        uses: softprops/action-gh-release@v2
+        with:
+          generate_release_notes: true
+          fail_on_unmatched_files: true
+          files: |
+            ${{ steps.artifact.outputs.path }}
+            desktop-dist/SHA256SUMS.txt

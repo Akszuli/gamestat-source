@@ -1,0 +1,76 @@
+{
+  "name": "gamestats-eu-desktop",
+  "version": "1.0.12",
+  "private": true,
+  "description": "Standalone desktop panel for gamestats.eu",
+  "author": "gamestats.eu",
+  "main": "main.cjs",
+  "scripts": {
+    "start": "electron ../src/desktop/main.cjs",
+    "dist": "electron-builder --win nsis"
+  },
+  "devDependencies": {
+    "electron": "^42.0.0",
+    "electron-builder": "^26.3.0"
+  },
+  "build": {
+    "appId": "eu.gamestats.desktop",
+    "productName": "gamestats.eu",
+    "directories": {
+      "output": "../desktop-dist"
+    },
+    "files": [
+      {
+        "from": "../src/desktop",
+        "to": ".",
+        "filter": [
+          "**/*"
+        ]
+      },
+      "package.json"
+    ],
+    "extraResources": [
+      {
+        "from": "../out",
+        "to": "out"
+      },
+      {
+        "from": "../installer/icon.ico",
+        "to": "app-icon.ico"
+      },
+      {
+        "from": "../desktop-parser-dist/gamestats-parser.exe",
+        "to": "gamestats-parser.exe"
+      },
+      {
+        "from": "node_modules/@akiver/boiler-writter/dist/bin/win32-x64",
+        "to": "steam-gc-helper"
+      },
+      {
+        "from": "node_modules/@akiver/boiler-writter/LICENSE",
+        "to": "steam-gc-helper/LICENSE.txt"
+      }
+    ],
+    "win": {
+      "target": "nsis",
+      "icon": "../installer/icon.ico"
+    },
+    "nsis": {
+      "oneClick": false,
+      "perMachine": false,
+      "allowToChangeInstallationDirectory": true,
+      "createDesktopShortcut": true,
+      "createStartMenuShortcut": true,
+      "shortcutName": "gamestats.eu"
+    },
+    "artifactName": "${productName} Setup ${version}.${ext}"
+  },
+  "dependencies": {
+    "@akiver/boiler-writter": "^1.7.0",
+    "csgo-protobuf": "^4.1.19",
+    "unbzip2-stream": "^1.4.3"
+  },
+  "overrides": {
+    "dotenv-expand": "11.0.7"
+  }
+}

@@ -19,6 +19,27 @@ const copy: Record<Language, Record<string, string>> = {
   it: { search:'Profilo Steam o nome utente', lookup:'Trova profilo', period:'Periodo', last_match:'Ultima partita', day:'Ultime 24 ore', week:'Ultimi 7 giorni', all:'Tutti i dati disponibili', entry:'Entry fragger', bait:'Baiter', noFirst:'Nessun coinvolgimento nel primo duello', eco:'Vittorie nei round eco', full:'Vittorie nei round full buy', adr:'Danni medi per round', mode:'Modalità', premier:'Premier', competitive:'Competitiva', wingman:'Wingman', weapons:'Armi più usate', dmg:'Danni medi / round', map:'Mappa', allMaps:'Tutte le mappe', pistol:'Round con pistole', second:'Secondo round dopo la vittoria con pistole', weaponAnalysis:'Efficacia delle armi', synergy:'Gruppo e solo', locked:'Premium', premiumNeed:'Filtri mappa, cronologia completa e queste analisi richiedono Premium.', unavailable:'I dati delle partite CS2 non sono ancora collegati. Non mostriamo stime come risultati personali.', source:'Un nome Steam identifica un profilo, ma i dati per round richiedono demo analizzate e una fonte autorizzata.', noData:'—' },
   ru: { search:'Профиль Steam или имя', lookup:'Найти профиль', period:'Период', last_match:'Последний матч', day:'Последние 24 часа', week:'Последние 7 дней', all:'Все доступные', entry:'Энтри-фраггер', bait:'Бейтер', noFirst:'Нет участия в первом дуэле', eco:'Победы в эко-раундах', full:'Победы в full buy', adr:'Средний урон за раунд', mode:'Режим', premier:'Премьер', competitive:'Соревновательный', wingman:'Напарники', weapons:'Часто используемое оружие', dmg:'Средний урон / раунд', map:'Карта', allMaps:'Все карты', pistol:'Пистолетные раунды', second:'Второй раунд после победы с пистолетами', weaponAnalysis:'Эффективность оружия', synergy:'Пати и соло', locked:'Premium', premiumNeed:'Фильтр карт, полная история и эти отчёты доступны в Premium.', unavailable:'Данные матчей CS2 пока не подключены. Мы не выдаём оценки за ваши результаты.', source:'Имя Steam находит профиль, но данные по раундам требуют разбора демок и разрешённого источника.', noData:'—' },
 };
+const steamReturnMessages: Record<string, { pl: string; en: string }> = {
+  invalid_state: { pl: 'Sesja logowania Steam wygasła. Uruchom łączenie ponownie z aplikacji.', en: 'The Steam sign-in session expired. Start linking again from the app.' },
+  steam_response_invalid: { pl: 'Steam zwrócił nieprawidłową odpowiedź logowania.', en: 'Steam returned an invalid sign-in response.' },
+  steam_signature_invalid: { pl: 'Nie udało się potwierdzić odpowiedzi logowania przez Steam.', en: 'Steam could not verify its sign-in response.' },
+  invalid_return_origin: { pl: 'Adres powrotu z logowania Steam nie został zaakceptowany.', en: 'The Steam sign-in return address was not accepted.' },
+  return_url_invalid: { pl: 'Steam zwrócił nieprawidłowy adres logowania.', en: 'Steam returned an invalid sign-in address.' },
+  return_url_mismatch: { pl: 'Adres powrotu z Steam nie pasował do gamestat.eu.', en: 'Steam returned to an address that did not match gamestat.eu.' },
+  return_state_mismatch: { pl: 'Sesja logowania wygasła lub nie pasuje. Spróbuj ponownie.', en: 'The sign-in session expired or did not match. Please try again.' },
+  state_not_found: { pl: 'Sesja logowania wygasła lub została już użyta. Spróbuj ponownie.', en: 'The sign-in session expired or was already used. Please try again.' },
+  steam_already_linked: { pl: 'To konto Steam jest już połączone z innym kontem GameStats.', en: 'This Steam account is already linked to another GameStats account.' },
+  profile_save: { pl: 'Steam potwierdził logowanie, ale zapis połączenia nie powiódł się.', en: 'Steam confirmed the sign-in, but GameStats could not save the account link.' },
+  server_error: { pl: 'Błąd serwera podczas powrotu ze Steam. Spróbuj ponownie za chwilę.', en: 'The server had a problem completing the Steam link. Please try again shortly.' },
+};
+function steamReturnMessage(language: Language, reason?: string) {
+  const entry = steamReturnMessages[reason ?? ''] ?? steamReturnMessages.server_error;
+  return language === 'pl' ? entry.pl : entry.en;
+}
+const metricCopy: Partial<Record<Language, Record<string, string>>> = {
+  en: { kast: 'KAST', hs: 'Headshot rate', trades: 'Trade kills', sides: 'CT / T win rate', force: 'Force-buy rate', kills: 'kills', tradeHint: 'Eliminations avenging a teammate', kastHint: 'Rounds with a kill, assist, survival or trade' },
+  pl: { kast: 'KAST', hs: 'Strzały w głowę', trades: 'Trade kille', sides: 'Wygrane CT / T', force: 'Force buy', kills: 'zabójstw', tradeHint: 'Zabójstwa po eliminacji członka drużyny', kastHint: 'Rundy z killem, asystą, przeżyciem lub wymianą' },
+};
 export default function Cs2StatsPanel({ language, role }: { language: Language; role: AccountRole }) {
   const isDesktop = typeof window !== 'undefined' && Boolean(window.gameStatsDesktop);
   const [steamProfile, setSteamProfile] = useState<{ steamid64: string; persona_name: string; avatar_url: string | null; connected_at?: string } | null>(null);
@@ -38,7 +59,7 @@ export default function Cs2StatsPanel({ language, role }: { language: Language; 
   const syncRunning = useRef(false);
   const [refreshVersion, setRefreshVersion] = useState(0);
   const premium = role === 'premium' || role === 'admin' || role === 'head_admin' || role === 'owner';
-  const t = (key: string) => copy[language][key] ?? copy.en[key] ?? key;
+  const t = (key: string) => copy[language][key] ?? copy.en[key] ?? metricCopy[language]?.[key] ?? metricCopy.en?.[key] ?? key;
   const ratioText = '—';
   useEffect(()=>{
     const prefs=readDisplay();setPeriod(prefs.defaultPeriod);setMode(prefs.defaultQueue);setHideSteamId(prefs.hideSteamId);
@@ -88,6 +109,31 @@ export default function Cs2StatsPanel({ language, role }: { language: Language; 
     });
     return () => { active = false; };
   }, [isDesktop, language]);
+  useEffect(() => {
+    const bridge = window.gameStatsDesktop;
+    if (!bridge?.onSteamAuthResult) return;
+    return bridge.onSteamAuthResult(result => {
+      setSteamBusy(false);
+      if (result.status === 'error') {
+        setSteamMessage(steamReturnMessage(language, result.reason));
+        return;
+      }
+      setSteamMessage(language === 'pl' ? 'Steam potwierdził połączenie. Wczytuję konto…' : 'Steam confirmed the link. Loading your account…');
+      if (!supabase) return;
+      void supabase.from('gamestats_steam_profiles').select('steamid64,persona_name,avatar_url,connected_at').abortSignal(AbortSignal.timeout(10_000)).maybeSingle().then(({ data, error }) => {
+        if (data) {
+          setSteamProfile(data);
+          setSteamMessage(language === 'pl' ? 'Konto Steam zostało połączone.' : 'Steam account linked.');
+        } else if (error) {
+          setSteamMessage(language === 'pl' ? 'Steam potwierdził logowanie, ale aplikacja nie może odczytać profilu. Odśwież panel i spróbuj ponownie.' : 'Steam confirmed the sign-in, but the app could not read the profile. Refresh the panel and try again.');
+        } else {
+          setSteamMessage(language === 'pl' ? 'Steam wrócił do aplikacji bez zapisanego profilu. Spróbuj połączyć konto ponownie.' : 'Steam returned to the app without a saved profile. Please try linking again.');
+        }
+      }, () => {
+        setSteamMessage(language === 'pl' ? 'Steam potwierdził logowanie, ale odczyt profilu przekroczył limit czasu. Odśwież panel.' : 'Steam confirmed the sign-in, but loading the profile timed out. Refresh the panel.');
+      });
+    });
+  }, [language]);
   useEffect(() => {
     const client = supabase;
     if (!steamBusy || steamProfile || !client || !window.gameStatsDesktop) return;
@@ -152,7 +198,7 @@ export default function Cs2StatsPanel({ language, role }: { language: Language; 
         const mappedMatches: Cs2Match[] = [];
         for (let index = 0; active && index < eligible.length; index += 25) {
           const page = eligible.slice(index, index + 25);
-          const { data: roundRows, error } = await client.from('gamestats_cs2_rounds').select('match_id,round_number,won,damage,kills,first_kill,first_death,purchase_spend,has_only_pistols,weapon_values,equipment_bought,grenade_count,weapon_stats,teammate_steamids').in('match_id', page.map(row => String(row.id))).order('round_number').abortSignal(AbortSignal.timeout(15_000));
+          const { data: roundRows, error } = await client.from('gamestats_cs2_rounds').select('match_id,round_number,won,damage,kills,first_kill,first_death,side,headshot_kills,assists,survived,traded,trade_kills,purchase_spend,has_only_pistols,weapon_values,equipment_bought,grenade_count,weapon_stats,teammate_steamids').in('match_id', page.map(row => String(row.id))).order('round_number').abortSignal(AbortSignal.timeout(15_000));
           if (error || !roundRows) continue;
           const roundsByMatch = new Map<string, typeof roundRows>();
           for (const row of roundRows) {
@@ -165,7 +211,7 @@ export default function Cs2StatsPanel({ language, role }: { language: Language; 
             const mine = roundsByMatch.get(String(match.id)) ?? [];
             const players: Cs2PlayerRound[] = mine.map(row => {
             const weapons = (row.weapon_stats && typeof row.weapon_stats === 'object' ? row.weapon_stats : {}) as Record<string, { purchased?: boolean; kills?: number; damage?: number }>;
-            return { steamId: steamProfile.steamid64, teamId: '', wonRound: Boolean(row.won), damage: Number(row.damage ?? 0), kills: Number(row.kills ?? 0), firstKill: Boolean(row.first_kill), firstDeath: Boolean(row.first_death), purchaseSpend: row.purchase_spend === null ? null : Number(row.purchase_spend), weaponValues: Array.isArray(row.weapon_values) ? row.weapon_values.map(Number) : [], hasOnlyPistols: row.has_only_pistols === null ? null : Boolean(row.has_only_pistols), boughtEquipment: row.equipment_bought === null ? null : Boolean(row.equipment_bought), grenadeCount: row.grenade_count === null ? null : Number(row.grenade_count), weaponDamage: Object.fromEntries(Object.entries(weapons).map(([name, value]) => [name, Number(value.damage ?? 0)])), weaponKills: Object.fromEntries(Object.entries(weapons).map(([name, value]) => [name, Number(value.kills ?? 0)])), weaponPurchased: Object.fromEntries(Object.entries(weapons).map(([name, value]) => [name, Boolean(value.purchased)])), teammates: Array.isArray(row.teammate_steamids) ? row.teammate_steamids : [] };
+            return { steamId: steamProfile.steamid64, teamId: '', side: row.side === 'CT' || row.side === 'T' ? row.side : null, wonRound: Boolean(row.won), damage: Number(row.damage ?? 0), kills: Number(row.kills ?? 0), headshotKills: Number(row.headshot_kills ?? 0), assists: Number(row.assists ?? 0), survived: typeof row.survived === 'boolean' ? row.survived : null, traded: typeof row.traded === 'boolean' ? row.traded : null, tradeKills: Number(row.trade_kills ?? 0), firstKill: Boolean(row.first_kill), firstDeath: Boolean(row.first_death), purchaseSpend: row.purchase_spend === null ? null : Number(row.purchase_spend), weaponValues: Array.isArray(row.weapon_values) ? row.weapon_values.map(Number) : [], hasOnlyPistols: row.has_only_pistols === null ? null : Boolean(row.has_only_pistols), boughtEquipment: row.equipment_bought === null ? null : Boolean(row.equipment_bought), grenadeCount: row.grenade_count === null ? null : Number(row.grenade_count), weaponDamage: Object.fromEntries(Object.entries(weapons).map(([name, value]) => [name, Number(value.damage ?? 0)])), weaponKills: Object.fromEntries(Object.entries(weapons).map(([name, value]) => [name, Number(value.kills ?? 0)])), weaponPurchased: Object.fromEntries(Object.entries(weapons).map(([name, value]) => [name, Boolean(value.purchased)])), teammates: Array.isArray(row.teammate_steamids) ? row.teammate_steamids : [] };
           });
             mappedMatches.push({ id: String(match.external_match_id), playedAt: String(match.ended_at), queue: match.queue as Cs2Queue, map: String(match.map), wasPremade: typeof match.was_premade === 'boolean' ? match.was_premade : undefined, rounds: mine.map((row, i) => ({ number: Number(row.round_number), players: [players[i]] })) });
           }
@@ -284,8 +330,14 @@ export default function Cs2StatsPanel({ language, role }: { language: Language; 
     <div className="cs2-stat-layout">
       <section className="cs2-stat-card cs2-entry-card"><div className="cs2-card-label">{t('entry')} <span>VS</span> {t('bait')}</div><div className="cs2-duel-bar"><i style={{width:`${(stats?.entryRate ?? 0) * 100}%`}}/><i style={{width:`${stats?.entryRate === null ? 0 : 100 - (stats?.entryRate ?? 0) * 100}%`}}/></div><div className={`cs2-duel-value ${!stats || stats.entryRate === null ? 'cs2-rate-warn' : stats.entryRate >= 0.5 ? 'cs2-rate-good' : 'cs2-rate-bad'}`}>{!stats || stats.entryRate === null ? t('noFirst') : `${percentage(stats.entryRate)} ${stats.entryRate >= 0.5 ? t('entry') : t('bait')}`}</div><small>{stats ? `${stats.entryCount} / ${stats.baitCount}` : t('noData')}</small></section>
       <section className="cs2-stat-card"><div className="cs2-card-label">{t('eco')}</div><strong className={rateClass(stats?.eco.winRate)}>{percentage(stats?.eco.winRate)}</strong><div className="cs2-stat-rule"/><small>{stats?.eco.played ?? 0} rounds</small></section>
-      <section className="cs2-stat-card"><div className="cs2-card-label">{t('full')}</div><strong className={rateClass(stats?.fullBuy.winRate)}>{percentage(stats?.fullBuy.winRate)}</strong><div className="cs2-stat-rule"/><small>{stats?.fullBuy.played ?? 0} rounds</small></section>
+      <section className="cs2-stat-card"><div className="cs2-card-label">{t('full')}</div><strong className={rateClass(stats?.fullBuy.winRate)}>{percentage(stats?.fullBuy.winRate)}</strong><div className="cs2-stat-rule"/><small>{stats?.fullBuy.played ?? 0} rounds</small><small>{t('force')}: {percentage(stats?.forceBuy.winRate)} · {stats?.forceBuy.played ?? 0}</small></section>
       <section className="cs2-stat-card cs2-adr-card"><div className="cs2-card-label">{t('adr')}</div><strong className="cs2-empty-value">{stats?.adr === null || stats?.adr === undefined ? t('noData') : stats.adr.toFixed(1)}</strong><div className="cs2-mode-switch">{(['premier','competitive','wingman'] as Mode[]).map(value => <button key={value} className={value === mode ? 'selected' : ''} onClick={() => setMode(value)}>{t(value)}</button>)}</div></section>
+    </div>
+    <div className="cs2-stat-layout cs2-round-metrics">
+      <section className="cs2-stat-card"><div className="cs2-card-label">{t('kast')}</div><strong className={rateClass(stats?.kastRate)}>{percentage(stats?.kastRate)}</strong><div className="cs2-stat-rule"/><small>{t('kastHint')}</small></section>
+      <section className="cs2-stat-card"><div className="cs2-card-label">{t('hs')}</div><strong className={rateClass(stats?.headshotRate)}>{percentage(stats?.headshotRate)}</strong><div className="cs2-stat-rule"/><small>{stats?.headshotKills ?? 0} / {stats?.kills ?? 0} {t('kills')}</small></section>
+      <section className="cs2-stat-card"><div className="cs2-card-label">{t('trades')}</div><strong>{stats?.tradeKills ?? 0}</strong><div className="cs2-stat-rule"/><small>{t('tradeHint')}</small></section>
+      <section className="cs2-stat-card"><div className="cs2-card-label">{t('sides')}</div><strong className="cs2-side-values">{percentage(stats?.sides.ct.winRate)} / {percentage(stats?.sides.t.winRate)}</strong><div className="cs2-stat-rule"/><small>CT / T · {stats?.sides.ct.played ?? 0} / {stats?.sides.t.played ?? 0} {language === 'pl' ? 'rund' : 'rounds'}</small></section>
     </div>
     <section className="cs2-weapons"><div className="cs2-card-label">{t('weapons')}</div><div className="cs2-weapon-row cs2-weapon-head"><span>Weapon</span><span>{t('dmg')}</span></div>{(stats?.weapons ?? []).map(weapon => <div className="cs2-weapon-row" key={weapon.name}><span>{weapon.name}</span><b>{weapon.averageDamagePerRound.toFixed(1)}</b></div>)}{(!stats || stats.weapons.length === 0) && <div className="cs2-weapon-row"><span>{t('noData')}</span><b>—</b></div>}</section>
     <section className={`cs2-premium-block ${premium ? '' : 'locked'}`}><div className="cs2-premium-head"><div className="cs2-card-label">{t('locked')}: {t('weaponAnalysis')}</div>{!premium && <span><LockKeyhole size={13}/> {t('locked')}</span>}</div><div className="cs2-premium-grid"><div><b>{t('pistol')}</b><strong className={rateClass(stats?.pistolRounds.winRate)}>{percentage(stats?.pistolRounds.winRate)}</strong></div><div><b>{t('second')}</b><strong className={rateClass(stats?.secondAfterPistol.winRate)}>{percentage(stats?.secondAfterPistol.winRate)}</strong></div><div><b>{t('weaponAnalysis')}</b><strong>{stats?.weaponEfficiencyTop3[0]?.name ?? '—'}</strong></div><div><b>{t('synergy')}</b><strong>{stats?.teammateRounds[0]?.steamId ?? '—'}</strong></div></div>{!premium && <p>{t('premiumNeed')}</p>}{premium && <div className="cs2-history"><h3>{language==='pl'?'Historia meczów':'Match history'}</h3>{matches.slice(0,historyCount).map(match=><div key={match.id}><b>{match.map}</b><span>{match.queue}</span><time>{new Date(match.playedAt).toLocaleDateString()}</time><span>{match.rounds.length} rounds</span></div>)}{matches.length>historyCount&&<button className="outline-btn" onClick={()=>setHistoryCount(value=>value+historyStep)}>{language==='pl'?'Pokaż więcej':'Load more'}</button>}</div>}</section>

@@ -8,6 +8,7 @@ const { Readable, Transform } = require('node:stream');
 const { pipeline } = require('node:stream/promises');
 const { execFileSync, execFile } = require('node:child_process');
 const { promisify } = require('node:util');
+const { parseSteamReturnLink } = require('./steam-return.cjs');
 const runFile = promisify(execFile);
 const unbzip2 = require('unbzip2-stream');
 const csgoProto = import('csgo-protobuf');
@@ -27,6 +28,7 @@ let startupProgress = 0;
 let tray;
 let localServer;
 let allowQuit = false;
+let pendingSteamReturn = null;
 let lastGsiAt = null;
 let lastGsiSummary = null;
 const replayHashCache = new Map();
@@ -222,11 +224,10 @@ async function fetchRecentValveMatch(steamId64) {
       const roundStats = Array.isArray(match.roundstatsall) ? match.roundstatsall : [];
       const demoUrl = roundStats.map(round => round.map).find(value => typeof value === 'string' && isValveReplayUrl(value));
       return { matchId, matchTime: Number(match.matchtime ?? 0), demoUrl };
-    }).filter(match => /^\d{1,20}$/.test(match.matchId) && match.matchTime > 0 && !processed.has(match.matchId) && match.demoUrl)
+    }).filter(match => /^\d{1,20}$/.test(match.matchId) && match.matchTime >= Math.floor(Date.now() / 1000) - 14 * 86400 && match.matchTime <= Math.floor(Date.now() / 1000) + 300 && !processed.has(match.matchId) && match.demoUrl)
       .sort((a, b) => a.matchTime - b.matchTime);
     for (const match of matches) {
       const payload = await downloadAndParseValveMatch(match.demoUrl, steamId64, match.matchId, match.matchTime);
-      valveNextCheckAt.set(steamId64, Date.now() + 5 * 60_000);
       return { matchId: match.matchId, payload };
     }
     valveNextCheckAt.set(steamId64, Date.now() + 5 * 60_000);
@@ -353,14 +354,22 @@ function showWindow() {
   const window = startupReady ? mainWindow : splashWindow;
   if (window && !window.isDestroyed()) { window.show(); window.focus(); }
 }
-function isSteamReturnLink(value) {
-  try {
-    const url = new URL(String(value).trim().replace(/^"|"$/g, ''));
-    return url.protocol === 'gamestats:' && url.hostname === 'steam-connected' && (url.pathname === '' || url.pathname === '/');
-  } catch { return false; }
+function handleSteamReturn(value) {
+  const result = parseSteamReturnLink(value);
+  if (!result) return false;
+  showWindow();
+  if (result.status !== 'focus') {
+    pendingSteamReturn = result;
+    if (startupReady && mainWindow && !mainWindow.isDestroyed()) {
+      mainWindow.webContents.send('gamestats:steam-auth-result', result);
+      pendingSteamReturn = null;
+    }
+  }
+  return true;
 }
 function handleSecondInstance(commandLine) {
-  if (commandLine.some(isSteamReturnLink)) showWindow();
+  const returnLink = commandLine.find(value => parseSteamReturnLink(value));
+  if (returnLink) handleSteamReturn(returnLink);
 }
 function progress(value,message,failed=false) {
   if(!failed && value<startupProgress)return;
@@ -375,6 +384,10 @@ function finishStartup() {
   progress(100,'Ready');
   mainWindow.show();
   mainWindow.focus();
+  if (pendingSteamReturn) {
+    mainWindow.webContents.send('gamestats:steam-auth-result', pendingSteamReturn);
+    pendingSteamReturn = null;
+  }
   setTimeout(()=>{if(splashWindow && !splashWindow.isDestroyed())splashWindow.close();},180);
   setImmediate(()=>{
     try {const info=getLocalInfo();ensureGsiConfig(info);startGsiReceiver();}
@@ -442,8 +455,10 @@ if (!hasSingleInstanceLock) {
   app.quit();
 } else {
 app.on('second-instance', (_event, commandLine) => handleSecondInstance(commandLine));
-app.on('open-url', (event, url) => { if (isSteamReturnLink(url)) { event.preventDefault(); showWindow(); } });
+app.on('open-url', (event, url) => { if (parseSteamReturnLink(url)) { event.preventDefault(); handleSteamReturn(url); } });
 app.whenReady().then(()=>{
+  const startupReturn = process.argv.find(value => parseSteamReturnLink(value));
+  if (startupReturn) pendingSteamReturn = parseSteamReturnLink(startupReturn);
   app.setAsDefaultProtocolClient('gamestats');
   const iconPath=app.isPackaged?path.join(process.resourcesPath,'app-icon.ico'):path.join(__dirname,'..','..','installer','icon.ico');
   tray=new Tray(iconPath);

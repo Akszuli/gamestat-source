@@ -41,6 +41,8 @@ jobs:
         run: |
           node --test tests/premium-payments.test.cjs
           node --test tests/steam-openid.test.mjs
+          node --test tests/steam-return.test.cjs
+          node --test tests/cs2-analytics.test.cjs
           python -m unittest discover -s tests
           npm run build
       - name: Bundle CS2 parser

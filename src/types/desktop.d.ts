@@ -28,6 +28,7 @@ declare global {
         payload?: { match: Record<string, unknown>; rounds: Array<Record<string, unknown>> };
       }>;
       markValveMatchProcessed: (request: { steamId64: string; matchId: string }) => Promise<boolean>;
+      onSteamAuthResult: (listener: (result: { status: 'connected' | 'error'; reason?: string }) => void) => () => void;
       onGsiStatus: (listener: (status: { lastGsiAt: string; lastGsiSummary: { map: string | null; mode: string | null; phase: string | null; round: string | null } | null }) => void) => () => void;
     };
   }

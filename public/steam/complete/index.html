@@ -13,16 +13,17 @@
       .mark{color:#f0a746;font-size:19px;font-weight:750;letter-spacing:.02em}.icon{width:54px;height:54px;margin:26px auto 16px;display:grid;place-items:center;border:1px solid #355d49;border-radius:16px;background:#14251c;color:#79d4a0;font-size:28px}
       h1{margin:0;font-size:clamp(25px,6vw,34px);letter-spacing:-.05em}p{margin:12px auto 0;color:#a6afb8;font-size:15px;line-height:1.55}
       a,button{display:flex;align-items:center;justify-content:center;min-height:46px;margin:24px 0 0;padding:0 18px;border:1px solid #f0a746;border-radius:9px;background:#f0a746;color:#15110a;text-decoration:none;font:600 14px Arial,sans-serif;cursor:pointer}
-      .hint{margin-top:16px;font-size:12px}.error .icon{border-color:#65333a;background:#29171a;color:#ff838a}.error a{border-color:#39414a;background:#171c20;color:#e5e9ec}
+      .hint{margin-top:16px;font-size:12px}.error .icon{border-color:#65333a;background:#29171a;color:#ff838a}.error a{border-color:#39414a;background:#171c20;color:#e5e9ec}.reason{margin-top:8px;color:#7f8994;font-size:12px}
     </style>
   </head>
   <body>
     <main id="card">
       <div class="mark">gamestat.eu</div>
-      <div class="icon" aria-hidden="true">✓</div>
+      <div class="icon" id="status-icon" aria-hidden="true">✓</div>
       <h1 id="title">Konto Steam połączone</h1>
       <p id="message">Wróć do aplikacji gamestat.eu. Możesz zamknąć to okno.</p>
-      <a id="open-app" href="gamestats://steam-connected">Otwórz aplikację</a>
+      <p class="reason" id="reason-code" hidden></p>
+      <a id="open-app" href="gamestats://steam-connected?status=connected">Otwórz aplikację</a>
       <p class="hint" id="hint">Jeśli aplikacja nie otworzyła się automatycznie, kliknij przycisk powyżej.</p>
     </main>
     <script>
@@ -35,32 +36,56 @@
         const message = document.getElementById('message');
         const hint = document.getElementById('hint');
         const open = document.getElementById('open-app');
-        const errorText = {
-          invalid_state: 'Ta próba logowania wygasła. Wróć do aplikacji i połącz Steam ponownie.',
-          steam_response_invalid: 'Steam zwrócił nieprawidłową odpowiedź. Wróć do aplikacji i spróbuj ponownie.',
-          steam_signature_invalid: 'Nie udało się potwierdzić logowania Steam. Spróbuj ponownie w aplikacji.',
-          return_state_mismatch: 'Sesja logowania Steam wygasła. Rozpocznij łączenie ponownie w aplikacji.',
-          state_not_found: 'Sesja logowania wygasła lub została już użyta. Spróbuj ponownie w aplikacji.',
-          steam_already_linked: 'To konto Steam jest już połączone z innym kontem GameStats.',
-          profile_save: 'Steam potwierdził logowanie, ale GameStats nie zapisał połączenia. Spróbuj ponownie.',
-          server_error: 'Wystąpił błąd serwera. Spróbuj ponownie po chwili.',
+        const icon = document.getElementById('status-icon');
+        const reasonCode = document.getElementById('reason-code');
+        const messages = {
+          invalid_state: ['Ta próba logowania wygasła. Wróć do aplikacji i połącz Steam ponownie.', 'This sign-in attempt expired. Return to the app and connect Steam again.'],
+          steam_response_invalid: ['Steam zwrócił nieprawidłową odpowiedź. Spróbuj ponownie.', 'Steam returned an invalid response. Please try again.'],
+          steam_signature_invalid: ['Nie udało się potwierdzić odpowiedzi logowania przez Steam.', 'Steam could not verify its sign-in response.'],
+          invalid_return_origin: ['Nieprawidłowy adres powrotu z logowania Steam.', 'The Steam sign-in return address was not accepted.'],
+          return_url_invalid: ['Steam zwrócił nieprawidłowy adres logowania.', 'Steam returned an invalid sign-in address.'],
+          return_url_mismatch: ['Adres powrotu z Steam nie pasował do gamestat.eu.', 'Steam returned to an address that did not match gamestat.eu.'],
+          return_state_mismatch: ['Sesja logowania wygasła lub nie pasuje. Rozpocznij łączenie ponownie.', 'The sign-in session expired or did not match. Start again.'],
+          state_not_found: ['Sesja logowania wygasła lub została już użyta. Spróbuj ponownie.', 'The sign-in session expired or was already used. Please try again.'],
+          steam_already_linked: ['To konto Steam jest już połączone z innym kontem GameStats.', 'This Steam account is already linked to another GameStats account.'],
+          profile_save: ['Steam potwierdził logowanie, ale zapis połączenia nie powiódł się. Spróbuj ponownie.', 'Steam confirmed the sign-in, but GameStats could not save the account link.'],
+          server_error: ['Wystąpił błąd serwera przy powrocie ze Steam. Spróbuj ponownie za chwilę.', 'The server had a problem completing the Steam link. Please try again shortly.'],
         };
-        if (!connected) {
-          card.classList.add('error');
-          title.textContent = 'Nie udało się połączyć Steam';
-          message.textContent = errorText[reason] || 'Wróć do aplikacji i spróbuj połączyć konto Steam ponownie.';
-          hint.textContent = 'Możesz zamknąć to okno i wrócić do aplikacji.';
-          open.textContent = 'Wróć do aplikacji';
-        }
         const polish = /^pl\b/i.test(navigator.language || '');
         document.documentElement.lang = polish ? 'pl' : 'en';
-        if (!polish) {
-          document.title = connected ? 'Steam linked | gamestat.eu' : 'Steam link failed | gamestat.eu';
-          title.textContent = connected ? 'Steam account linked' : 'Could not link Steam';
-          message.textContent = connected ? 'Return to the gamestat.eu app. You can close this window.' : (errorText[reason] ? 'Return to the app and try connecting Steam again.' : 'Return to the app and try linking your Steam account again.');
-          hint.textContent = connected ? 'If the app did not open, click the button above.' : 'You can close this window and return to the app.';
-          open.textContent = connected ? 'Open app' : 'Return to app';
+        if (!connected) {
+          const safeReason = Object.hasOwn(messages, reason) ? reason : 'server_error';
+          card.classList.add('error');
+          icon.textContent = '×';
+          title.textContent = 'Nie udało się połączyć Steam';
+          message.textContent = messages[safeReason][0];
+          hint.textContent = 'Możesz zamknąć to okno i wrócić do aplikacji.';
+          open.textContent = 'Wróć do aplikacji';
+          reasonCode.hidden = false;
+          reasonCode.textContent = `Kod błędu: ${safeReason}`;
+          open.href = `gamestats://steam-connected?status=error&reason=${encodeURIComponent(safeReason)}`;
+          if (!polish) {
+            title.textContent = 'Could not link Steam';
+            message.textContent = messages[safeReason][1];
+            hint.textContent = 'You can close this window after returning to the app.';
+            open.textContent = 'Return to app';
+            reasonCode.textContent = `Error code: ${safeReason}`;
+          }
+        } else {
+          open.href = 'gamestats://steam-connected?status=connected';
+          if (!polish) {
+            document.title = 'Steam linked | gamestat.eu';
+            title.textContent = 'Steam account linked';
+            message.textContent = 'Return to the gamestat.eu app. You can close this window.';
+            hint.textContent = 'If the app did not open, click the button above.';
+            open.textContent = 'Open app';
+          }
         }
+        if (polish && connected) document.title = 'Steam połączony | gamestat.eu';
+        if (polish && !connected) document.title = 'Nie udało się połączyć Steam | gamestat.eu';
+        // The desktop app owns this login flow. Try to return to it automatically;
+        // the visible link remains available when the browser asks for confirmation.
+        window.setTimeout(() => window.location.assign(open.href), 350);
       })();
     </script>
   </body>

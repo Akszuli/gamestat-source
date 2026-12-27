@@ -7,6 +7,12 @@ export type Cs2PlayerRound = {
   kills: number;
   firstKill: boolean;
   firstDeath: boolean;
+  side?: 'CT' | 'T' | null;
+  headshotKills?: number;
+  assists?: number;
+  survived?: boolean | null;
+  traded?: boolean | null;
+  tradeKills?: number;
   purchaseSpend: number | null;
   weaponValues: number[];
   hasOnlyPistols: boolean | null;
@@ -22,12 +28,13 @@ export type Cs2Match = { id: string; playedAt: string; queue: Cs2Queue; map: str
 export type Cs2Filters = { since?: number; queue?: Cs2Queue; map?: string };
 
 const isFullBuy = (round: Cs2PlayerRound): boolean | null => {
-  if (round.purchaseSpend !== null && round.purchaseSpend > 4000) return true;
+  if (round.purchaseSpend !== null) return round.purchaseSpend > 4000;
   if (round.weaponValues.some(value => value > 2000) && round.boughtEquipment !== null && round.grenadeCount !== null) {
     return round.boughtEquipment && round.grenadeCount >= 3;
   }
   return null;
 };
+const isForceBuy = (round: Cs2PlayerRound): boolean | null => round.purchaseSpend === null ? null : round.purchaseSpend >= 1000 && round.purchaseSpend <= 4000;
 
 export function calculateCs2Stats(matches: Cs2Match[], steamId: string, filters: Cs2Filters = {}) {
   const now = filters.since ?? Number.NEGATIVE_INFINITY;
@@ -42,13 +49,23 @@ export function calculateCs2Stats(matches: Cs2Match[], steamId: string, filters:
   const baitCount = rows.filter(row => row.player.firstDeath).length;
   const duelCount = entryCount + baitCount;
   const categories = (predicate: (row: typeof rows[number]) => boolean | null) => {
-    const subset = rows.filter(row => predicate(row) !== null);
+    const subset = rows.filter(row => predicate(row) === true);
     const wins = subset.filter(row => row.player.wonRound).length;
     return { played: subset.length, wins, winRate: subset.length ? wins / subset.length : null };
   };
   const eco = categories(row => row.player.hasOnlyPistols === null || row.player.purchaseSpend === null ? null : row.player.hasOnlyPistols && row.player.purchaseSpend < 1000);
+  const forceBuy = categories(row => isForceBuy(row.player));
   const fullBuy = categories(row => isFullBuy(row.player));
   const damage = rows.reduce((sum, row) => sum + row.player.damage, 0);
+  const headshotKills = rows.reduce((sum, row) => sum + (row.player.headshotKills ?? 0), 0);
+  const kills = rows.reduce((sum, row) => sum + row.player.kills, 0);
+  const kastRows = rows.filter(row => row.player.survived !== undefined && row.player.survived !== null);
+  const kastCount = kastRows.filter(({ player }) => player.kills > 0 || (player.assists ?? 0) > 0 || player.survived === true || player.traded === true).length;
+  const sideStats = (side: 'CT' | 'T') => {
+    const subset = rows.filter(row => row.player.side === side);
+    const wins = subset.filter(row => row.player.wonRound).length;
+    return { played: subset.length, wins, winRate: subset.length ? wins / subset.length : null };
+  };
   const weaponMap = new Map<string, { buys: number; kills: number; damage: number; rounds: number }>();
   for (const { player } of rows) {
     for (const [weapon, purchased] of Object.entries(player.weaponPurchased)) {
@@ -84,8 +101,15 @@ export function calculateCs2Stats(matches: Cs2Match[], steamId: string, filters:
     baitCount,
     entryRate: duelCount ? entryCount / duelCount : null,
     eco,
+    forceBuy,
     fullBuy,
     adr: rows.length ? damage / rows.length : null,
+    headshotRate: kills ? headshotKills / kills : null,
+    headshotKills,
+    kills,
+    kastRate: kastRows.length ? kastCount / kastRows.length : null,
+    tradeKills: rows.reduce((sum, row) => sum + (row.player.tradeKills ?? 0), 0),
+    sides: { ct: sideStats('CT'), t: sideStats('T') },
     weapons: weapons.slice(0, 3),
     weaponEfficiencyTop3: [...weapons].filter(weapon => weapon.buys > 0).sort((a, b) => b.killsPerBuy - a.killsPerBuy).slice(0, 3),
     mostOverpricedWeapon: [...weapons].filter(weapon => weapon.buys >= 3).sort((a, b) => a.killsPerBuy - b.killsPerBuy)[0] ?? null,

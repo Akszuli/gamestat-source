@@ -21,6 +21,7 @@ from typing import Any
 
 import requests
 from demoparser2 import DemoParser
+from tools.cs2_metrics import player_round_metrics
 
 
 WEAPON_PRICES = {
@@ -319,10 +320,12 @@ def parse_demo(path: Path, player_id: str, queue: str, map_name: str, played_at:
     user_kills: dict[int, int] = defaultdict(int)
     user_deaths: dict[int, int] = defaultdict(int)
     ordered_deaths: dict[int, list[dict[str, Any]]] = defaultdict(list)
+    death_events_by_round: dict[int, list[dict[str, Any]]] = defaultdict(list)
     for row in deaths:
         number = normalized(row)
         if number is None:
             continue
+        death_events_by_round[number].append(row)
         victim = sid(field(row, "steamid", "user_steamid"))
         attacker = sid(field(row, "attacker_steamid"))
         weapon = item_name(field(row, "weapon")) or "unknown"
@@ -384,11 +387,18 @@ def parse_demo(path: Path, player_id: str, queue: str, map_name: str, played_at:
         else:
             raise RuntimeError(f"Could not determine round winner or your side for round {number}. No database rows were written; check this demo/parser version.")
         entry, bait = opening.get(number, (False, False))
+        round_metrics = player_round_metrics(death_events_by_round[number], player_id, teammate_ids[number])
         output_rounds.append({
             "round_number": number,
             "won": won,
             "damage": sum(damages[number].values()),
             "kills": user_kills[number],
+            "headshot_kills": round_metrics["headshot_kills"],
+            "assists": round_metrics["assists"],
+            "survived": round_metrics["survived"],
+            "traded": round_metrics["traded"],
+            "trade_kills": round_metrics["trade_kills"],
+            "side": my_side,
             "first_kill": entry,
             "first_death": bait,
             "purchase_spend": spend,

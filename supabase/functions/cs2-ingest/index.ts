@@ -101,6 +101,12 @@ Deno.serve(async request => {
     const seenRounds = new Set<number>();
     const roundRows = (rounds as Array<Record<string, unknown>>).map((round, index) => {
       if (!integer(round.round_number, 1, 100) || seenRounds.has(Number(round.round_number)) || !integer(round.damage) || !integer(round.kills, 0, 100) || (!integer(round.purchase_spend, 0, 100000) && round.purchase_spend !== null) || typeof round.won !== 'boolean') throw new Error('Invalid round data');
+      if ((round.side !== undefined && round.side !== null && round.side !== 'CT' && round.side !== 'T') ||
+          (round.headshot_kills !== undefined && (!integer(round.headshot_kills, 0, 100) || Number(round.headshot_kills) > Number(round.kills))) ||
+          (round.assists !== undefined && !integer(round.assists, 0, 100)) ||
+          (round.trade_kills !== undefined && !integer(round.trade_kills, 0, 100)) ||
+          (round.survived !== undefined && round.survived !== null && typeof round.survived !== 'boolean') ||
+          (round.traded !== undefined && round.traded !== null && typeof round.traded !== 'boolean')) throw new Error('Invalid round metrics');
       seenRounds.add(Number(round.round_number));
       const weaponValues = Array.isArray(round.weapon_values)
         ? round.weapon_values.filter(value => typeof value === 'number' && Number.isFinite(value) && value >= 0 && value <= 10000).slice(0, 64)
@@ -108,6 +114,12 @@ Deno.serve(async request => {
       return {
         round_number: Number(round.round_number), won: round.won === true, damage: Number(round.damage), kills: Number(round.kills),
         first_kill: round.first_kill === true, first_death: round.first_death === true,
+        side: round.side === 'CT' || round.side === 'T' ? round.side : null,
+        headshot_kills: integer(round.headshot_kills, 0, 100) ? Number(round.headshot_kills) : 0,
+        assists: integer(round.assists, 0, 100) ? Number(round.assists) : 0,
+        survived: typeof round.survived === 'boolean' ? round.survived : null,
+        traded: typeof round.traded === 'boolean' ? round.traded : null,
+        trade_kills: integer(round.trade_kills, 0, 100) ? Number(round.trade_kills) : 0,
         purchase_spend: round.purchase_spend === null ? null : Number(round.purchase_spend),
         has_only_pistols: typeof round.has_only_pistols === 'boolean' ? round.has_only_pistols : null,
         weapon_values: weaponValues,

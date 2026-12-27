@@ -32,7 +32,7 @@ const replayHashCache = new Map();
 const valveSyncLocks = new Set();
 const valveNextCheckAt = new Map();
 const websiteOrigin = 'https://gamestat.eu';
-const localOrigins = new Set([websiteOrigin, 'http://localhost:3000']);
+const localOrigins = new Set(app.isPackaged ? [websiteOrigin] : [websiteOrigin, 'http://localhost:3000']);
 const MAX_DEMO_BYTES = 2_000_000_000;
 const MAX_COMPRESSED_DEMO_BYTES = 750_000_000;
 

@@ -35,6 +35,8 @@ jobs:
         run: |
           npm ci
           npm ci --prefix desktop
+      - name: Audit production dependencies
+        run: npm audit --omit=dev --audit-level=high
       - name: Test and build the panel
         run: |
           node --test tests/premium-payments.test.cjs

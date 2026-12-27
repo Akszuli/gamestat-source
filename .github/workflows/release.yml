@@ -40,6 +40,7 @@ jobs:
       - name: Test and build the panel
         run: |
           node --test tests/premium-payments.test.cjs
+          node --test tests/steam-openid.test.mjs
           python -m unittest discover -s tests
           npm run build
       - name: Bundle CS2 parser

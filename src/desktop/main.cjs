@@ -286,6 +286,18 @@ ipcMain.handle('gamestats:open-website-auth', async (event, mode) => {
   await mainWindow.loadURL(`${websiteOrigin}/app/?auth=${authMode}&desktopWebAuth=1`);
 });
 
+ipcMain.handle('gamestats:open-steam-auth', async (event, address) => {
+  if (!isTrustedSender(event) || typeof address !== 'string' || address.length > 8192) throw new Error('Invalid Steam request.');
+  const url = new URL(address);
+  const back = new URL(url.searchParams.get('openid.return_to') || '');
+  if (url.origin !== 'https://steamcommunity.com' || url.pathname !== '/openid/login' ||
+      url.username || url.password || back.origin !== websiteOrigin ||
+      back.pathname !== '/steam/callback/' || !back.searchParams.get('state')) {
+    throw new Error('Invalid Steam sign-in address.');
+  }
+  await shell.openExternal(url.toString());
+});
+
 ipcMain.handle('gamestats:get-local-status', async event => {
   if (!isTrustedSender(event)) throw new Error('Untrusted app page.');
   const info = getLocalInfo();

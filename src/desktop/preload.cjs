@@ -3,6 +3,7 @@ const { contextBridge, ipcRenderer } = require('electron');
 contextBridge.exposeInMainWorld('gameStatsDesktop', {
   notifyReady: () => ipcRenderer.send('gamestats:renderer-ready'),
   openWebsiteAuth: (mode) => ipcRenderer.invoke('gamestats:open-website-auth', mode),
+  openSteamAuth: (url) => ipcRenderer.invoke('gamestats:open-steam-auth', url),
   getLocalStatus: () => ipcRenderer.invoke('gamestats:get-local-status'),
   parseLocalReplay: (request) => ipcRenderer.invoke('gamestats:parse-local-replay', request),
   markReplayProcessed: (hash) => ipcRenderer.invoke('gamestats:mark-replay-processed', hash),

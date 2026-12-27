@@ -1,3 +1,5 @@
+import { validateSteamAssertion, verifySteamSignature } from '../_shared/steam-openid.mjs';
+
 const allowedOrigins = new Set(['https://gamestat.eu', 'https://www.gamestat.eu', 'https://statistic-gg-pwa.onrender.com', 'http://localhost:3000']);
 const steamOpenId = 'https://steamcommunity.com/openid/';
 
@@ -84,28 +86,10 @@ async function start(userId: string, origin: string) {
 }
 
 async function verifyOpenId(requestUrl: URL) {
-  const params = new URLSearchParams(requestUrl.search);
-  const claimed = params.get('openid.claimed_id') ?? '';
-  const identity = params.get('openid.identity') ?? '';
-  const match = /^https?:\/\/steamcommunity\.com\/openid\/id\/(\d{17})$/.exec(claimed);
-  if (!match || identity !== claimed || params.get('openid.mode') !== 'id_res') return { ok: false as const, reason: 'steam_response_invalid' };
-  const nonce = requestUrl.searchParams.get('state') ?? '';
-  if (!/^[0-9a-f-]{36}$/i.test(nonce)) return { ok: false as const, reason: 'invalid_state' };
-  const returnOrigin = requestUrl.searchParams.get('origin') ?? '';
-  if (!allowedOrigins.has(returnOrigin)) return { ok: false as const, reason: 'invalid_return_origin' };
-  let returnedUrl: URL;
-  try { returnedUrl = new URL(params.get('openid.return_to') ?? ''); }
-  catch { return { ok: false as const, reason: 'return_url_invalid' }; }
-  const normalizedPath = returnedUrl.pathname.replace(/\/+$/, '') || '/';
-  if (returnedUrl.origin !== 'https://gamestat.eu' || normalizedPath !== '/steam/callback') return { ok: false as const, reason: 'return_url_mismatch' };
-  if (returnedUrl.searchParams.get('state') !== nonce || returnedUrl.searchParams.get('origin') !== returnOrigin) return { ok: false as const, reason: 'return_state_mismatch' };
-  const check = new URLSearchParams();
-  for (const [key, value] of params) if (key.startsWith('openid.')) check.append(key, value);
-  check.set('openid.mode', 'check_authentication');
-  const response = await fetch(`${steamOpenId}login`, { method: 'POST', headers: { 'content-type': 'application/x-www-form-urlencoded' }, body: check });
-  const verified = await response.text();
-  if (!response.ok || !verified.includes('is_valid:true')) return { ok: false as const, reason: 'steam_signature_invalid' };
-  return { ok: true as const, steamId: match[1], nonce };
+  const assertion = validateSteamAssertion(requestUrl, allowedOrigins);
+  if (!assertion) return { ok: false as const, reason: 'steam_response_invalid' };
+  if (!await verifySteamSignature(requestUrl)) return { ok: false as const, reason: 'steam_signature_invalid' };
+  return { ok: true as const, ...assertion };
 }
 
 async function steamProfile(steamId: string) {

@@ -93,9 +93,14 @@ export default function Cs2StatsPanel({ language, role }: { language: Language; 
     if (!steamBusy || steamProfile || !client || !window.gameStatsDesktop) return;
     let active = true;
     let attempts = 0;
-    const timer = window.setInterval(async () => {
+    let checking = false;
+    const check = async () => {
+      if (checking || !active) return;
+      checking = true;
       attempts += 1;
-      const { data } = await client.from('gamestats_steam_profiles').select('steamid64,persona_name,avatar_url,connected_at').maybeSingle();
+      const { data } = await Promise.resolve(client.from('gamestats_steam_profiles').select('steamid64,persona_name,avatar_url,connected_at').maybeSingle()).catch(() => ({ data: null }));
+      checking = false;
+      if (!active) return;
       if (data && active) {
         setSteamProfile(data);
         setSteamMessage(language === 'pl' ? 'Konto Steam zostało połączone.' : 'Steam account linked.');
@@ -106,8 +111,11 @@ export default function Cs2StatsPanel({ language, role }: { language: Language; 
         setSteamMessage(language === 'pl' ? 'Nie otrzymałem jeszcze potwierdzenia połączenia. Jeśli logowanie Steam zakończyło się poprawnie, odśwież panel.' : 'Steam has not confirmed the link yet. If sign-in completed, refresh this panel.');
         window.clearInterval(timer);
       }
-    }, 3000);
-    return () => { active = false; window.clearInterval(timer); };
+    };
+    const timer = window.setInterval(() => { void check(); }, 3000);
+    window.addEventListener('focus', check);
+    void check();
+    return () => { active = false; window.clearInterval(timer); window.removeEventListener('focus', check); };
   }, [steamBusy, steamProfile, language]);
   useEffect(() => {
     let active = true;
@@ -150,6 +158,7 @@ export default function Cs2StatsPanel({ language, role }: { language: Language; 
     if (!supabase || steamBusy) return;
     setSteamBusy(true);
     setSteamMessage('');
+    try {
     const { data, error } = await supabase.functions.invoke('steam-auth', { body: { action: 'start' } });
     if (error || !data?.url) {
       setSteamBusy(false);
@@ -165,7 +174,14 @@ export default function Cs2StatsPanel({ language, role }: { language: Language; 
       setSteamMessage(serverMessage || (language === 'pl' ? 'Nie udało się rozpocząć logowania Steam. Spróbuj ponownie.' : 'Could not start Steam sign-in. Please try again.'));
       return;
     }
-    window.location.assign(data.url);
+    const url = new URL(data.url);
+    if (url.origin !== 'https://steamcommunity.com' || url.pathname !== '/openid/login') throw new Error('Invalid Steam address');
+    if (window.gameStatsDesktop?.openSteamAuth) await window.gameStatsDesktop.openSteamAuth(url.toString());
+    else window.location.assign(url.toString());
+    } catch {
+      setSteamBusy(false);
+      setSteamMessage(language === 'pl' ? 'Nie udało się otworzyć logowania Steam. Spróbuj ponownie.' : 'Could not open Steam sign-in. Please try again.');
+    }
   };
   useEffect(() => {
     const bridge = window.gameStatsDesktop;

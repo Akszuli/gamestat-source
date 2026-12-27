@@ -1,7 +1,7 @@
 'use client';
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
-import { X, RotateCcw, SlidersHorizontal, Settings2, Palette, Accessibility, UserRound, LayoutDashboard, Shield, History, Activity } from 'lucide-react';
+import { X, RotateCcw, Settings as SettingsIcon, Settings2, Palette, Accessibility, UserRound, LayoutDashboard, Shield, History, Activity } from 'lucide-react';
 import { languageNames, translate, type Language } from '../lib/i18n';
 import { applyDisplay, defaultDisplay, readDisplay, saveDisplay, selectSessionLanguage, type DisplayPreferences } from '../lib/preferences';
 import LanguageConfirmation from './LanguageConfirmation';
@@ -94,7 +94,7 @@ export default function SettingsDialog({language,onLanguage,brightness,onBrightn
   if(typeof document==='undefined')return null;
   return createPortal(<div className={`settings-backdrop settings-dialog-backdrop ${closing?'is-closing':''}`} onMouseDown={e=>{if(e.target===e.currentTarget)requestClose();}}>
     <section ref={panel} tabIndex={-1} className="settings-panel settings-dialog" role="dialog" aria-modal="true" aria-labelledby="settings-title">
-      <header><div className="settings-title"><span className="settings-symbol"><SlidersHorizontal size={19}/></span><h2 id="settings-title">{t('settingsTitle')}</h2></div>
+      <header><div className="settings-title"><span className="settings-symbol"><SettingsIcon size={20} strokeWidth={2}/></span><h2 id="settings-title">{t('settingsTitle')}</h2></div>
         <button className="settings-close" aria-label={t('close')} onClick={requestClose}><X size={19}/></button></header>
       <p className="settings-intro">{words[6]}</p>
       <div className="settings-layout">

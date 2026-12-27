@@ -4,6 +4,7 @@ declare global {
   interface Window {
     gameStatsDesktop?: {
       openWebsiteAuth: (mode: 'login' | 'signup') => Promise<void>;
+      openSteamAuth?: (url: string) => Promise<void>;
       getLocalStatus: () => Promise<{
         steamId64: string | null;
         personaName: string | null;

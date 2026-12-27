@@ -92,30 +92,41 @@ export default function Cs2StatsPanel({ language, role }: { language: Language; 
     const client = supabase;
     if (!steamBusy || steamProfile || !client || !window.gameStatsDesktop) return;
     let active = true;
-    let attempts = 0;
     let checking = false;
+    let sawReadError = false;
+    const startedAt = Date.now();
     const check = async () => {
       if (checking || !active) return;
       checking = true;
-      attempts += 1;
-      const { data } = await Promise.resolve(client.from('gamestats_steam_profiles').select('steamid64,persona_name,avatar_url,connected_at').maybeSingle()).catch(() => ({ data: null }));
-      checking = false;
-      if (!active) return;
-      if (data && active) {
-        setSteamProfile(data);
-        setSteamMessage(language === 'pl' ? 'Konto Steam zostało połączone.' : 'Steam account linked.');
-        setSteamBusy(false);
-        window.clearInterval(timer);
-      } else if (attempts >= 80 && active) {
-        setSteamBusy(false);
-        setSteamMessage(language === 'pl' ? 'Nie otrzymałem jeszcze potwierdzenia połączenia. Jeśli logowanie Steam zakończyło się poprawnie, odśwież panel.' : 'Steam has not confirmed the link yet. If sign-in completed, refresh this panel.');
-        window.clearInterval(timer);
+      try {
+        const { data, error } = await client.from('gamestats_steam_profiles').select('steamid64,persona_name,avatar_url,connected_at').abortSignal(AbortSignal.timeout(8_000)).maybeSingle();
+        if (!active) return;
+        if (error) sawReadError = true;
+        if (data) {
+          setSteamProfile(data);
+          setSteamMessage(language === 'pl' ? 'Steam połączony. Statystyki będą widoczne po synchronizacji danych z gry.' : 'Steam linked. Match stats will appear after game data syncs.');
+          setSteamBusy(false);
+          window.clearInterval(timer);
+          return;
+        }
+        if (Date.now() - startedAt >= 120_000 && active) {
+          setSteamBusy(false);
+          setSteamMessage(sawReadError
+            ? (language === 'pl' ? 'Steam mógł zakończyć logowanie, ale aplikacja nie może odczytać połączenia. Zaloguj się ponownie w GameStats i spróbuj jeszcze raz.' : 'Steam may have completed sign-in, but the app cannot read the link. Sign in to GameStats again and retry.')
+            : (language === 'pl' ? 'Nie dotarło potwierdzenie Steam. Wróć do okna logowania i sprawdź, czy zakończyło się poprawnie, potem spróbuj ponownie.' : 'Steam has not confirmed the link. Check that sign-in completed, then try again.'));
+          window.clearInterval(timer);
+        }
+      } catch {
+        sawReadError = true;
+      } finally {
+        checking = false;
       }
     };
-    const timer = window.setInterval(() => { void check(); }, 3000);
+    const timer = window.setInterval(() => { void check(); }, 2000);
     window.addEventListener('focus', check);
+    document.addEventListener('visibilitychange', check);
     void check();
-    return () => { active = false; window.clearInterval(timer); window.removeEventListener('focus', check); };
+    return () => { active = false; window.clearInterval(timer); window.removeEventListener('focus', check); document.removeEventListener('visibilitychange', check); };
   }, [steamBusy, steamProfile, language]);
   useEffect(() => {
     let active = true;
@@ -123,33 +134,48 @@ export default function Cs2StatsPanel({ language, role }: { language: Language; 
     if (!isDesktop || !client || !steamProfile) { setMatches([]); return; }
     const fetchMatchData = async () => {
       setDataBusy(true);
-      const allRows: Array<Record<string, unknown>> = [];
-      for (let from = 0; active; from += 1000) {
-        const { data, error } = await client.from('gamestats_cs2_matches').select('id,external_match_id,was_premade,queue,map,ended_at').eq('steamid64', steamProfile.steamid64).order('ended_at', { ascending: false }).range(from, from + 999);
-        if (error || !data) break;
-        allRows.push(...data as Array<Record<string, unknown>>);
-        if (data.length < 1000) break;
-      }
-      let eligible = allRows.filter(row => (mode === 'all' || row.queue === mode) && (map === 'all' || String(row.map).toLowerCase() === map.toLowerCase()));
-      if (period === 'week') eligible = eligible.filter(row => new Date(String(row.ended_at)).getTime() >= Date.now() - 7 * 86400_000);
-      if (period === 'today') eligible = eligible.filter(row => new Date(String(row.ended_at)).getTime() >= new Date(new Date().toDateString()).getTime());
-      if (period === 'fortnight') eligible = eligible.filter(row => new Date(String(row.ended_at)).getTime() >= Date.now() - 14 * 86400_000);
-      if (period === 'connected' && steamProfile.connected_at) eligible = eligible.filter(row => new Date(String(row.ended_at)).getTime() >= new Date(steamProfile.connected_at!).getTime());
-      const mappedMatches: Cs2Match[] = [];
-      for (let index = 0; index < eligible.length; index += 100) {
-        const page = eligible.slice(index, index + 100);
-        const { data: roundRows, error } = await client.from('gamestats_cs2_rounds').select('match_id,round_number,won,damage,kills,first_kill,first_death,purchase_spend,has_only_pistols,weapon_values,equipment_bought,grenade_count,weapon_stats,teammate_steamids').in('match_id', page.map(row => String(row.id))).order('round_number');
-        if (error || !roundRows) continue;
-        for (const match of page) {
-          const mine = roundRows.filter(row => row.match_id === match.id);
-          const players: Cs2PlayerRound[] = mine.map(row => {
+      try {
+        const allRows: Array<Record<string, unknown>> = [];
+        const cutoff = period === 'today' ? new Date(new Date().toDateString()).toISOString()
+          : period === 'week' ? new Date(Date.now() - 7 * 86400_000).toISOString()
+          : period === 'fortnight' ? new Date(Date.now() - 14 * 86400_000).toISOString()
+          : period === 'connected' && steamProfile.connected_at ? steamProfile.connected_at : null;
+        for (let from = 0; active; from += 1000) {
+          let query = client.from('gamestats_cs2_matches').select('id,external_match_id,was_premade,queue,map,ended_at').eq('steamid64', steamProfile.steamid64).order('ended_at', { ascending: false }).range(from, from + 999).abortSignal(AbortSignal.timeout(15_000));
+          if (cutoff) query = query.gte('ended_at', cutoff);
+          const { data, error } = await query;
+          if (error || !data) break;
+          allRows.push(...data as Array<Record<string, unknown>>);
+          if (data.length < 1000) break;
+        }
+        const eligible = allRows.filter(row => (mode === 'all' || row.queue === mode) && (map === 'all' || String(row.map).toLowerCase() === map.toLowerCase()));
+        const mappedMatches: Cs2Match[] = [];
+        for (let index = 0; active && index < eligible.length; index += 25) {
+          const page = eligible.slice(index, index + 25);
+          const { data: roundRows, error } = await client.from('gamestats_cs2_rounds').select('match_id,round_number,won,damage,kills,first_kill,first_death,purchase_spend,has_only_pistols,weapon_values,equipment_bought,grenade_count,weapon_stats,teammate_steamids').in('match_id', page.map(row => String(row.id))).order('round_number').abortSignal(AbortSignal.timeout(15_000));
+          if (error || !roundRows) continue;
+          const roundsByMatch = new Map<string, typeof roundRows>();
+          for (const row of roundRows) {
+            const key = String(row.match_id);
+            const group = roundsByMatch.get(key) ?? [];
+            group.push(row);
+            roundsByMatch.set(key, group);
+          }
+          for (const match of page) {
+            const mine = roundsByMatch.get(String(match.id)) ?? [];
+            const players: Cs2PlayerRound[] = mine.map(row => {
             const weapons = (row.weapon_stats && typeof row.weapon_stats === 'object' ? row.weapon_stats : {}) as Record<string, { purchased?: boolean; kills?: number; damage?: number }>;
             return { steamId: steamProfile.steamid64, teamId: '', wonRound: Boolean(row.won), damage: Number(row.damage ?? 0), kills: Number(row.kills ?? 0), firstKill: Boolean(row.first_kill), firstDeath: Boolean(row.first_death), purchaseSpend: row.purchase_spend === null ? null : Number(row.purchase_spend), weaponValues: Array.isArray(row.weapon_values) ? row.weapon_values.map(Number) : [], hasOnlyPistols: row.has_only_pistols === null ? null : Boolean(row.has_only_pistols), boughtEquipment: row.equipment_bought === null ? null : Boolean(row.equipment_bought), grenadeCount: row.grenade_count === null ? null : Number(row.grenade_count), weaponDamage: Object.fromEntries(Object.entries(weapons).map(([name, value]) => [name, Number(value.damage ?? 0)])), weaponKills: Object.fromEntries(Object.entries(weapons).map(([name, value]) => [name, Number(value.kills ?? 0)])), weaponPurchased: Object.fromEntries(Object.entries(weapons).map(([name, value]) => [name, Boolean(value.purchased)])), teammates: Array.isArray(row.teammate_steamids) ? row.teammate_steamids : [] };
           });
-          mappedMatches.push({ id: String(match.external_match_id), playedAt: String(match.ended_at), queue: match.queue as Cs2Queue, map: String(match.map), wasPremade: typeof match.was_premade === 'boolean' ? match.was_premade : undefined, rounds: mine.map((row, i) => ({ number: Number(row.round_number), players: [players[i]] })) });
+            mappedMatches.push({ id: String(match.external_match_id), playedAt: String(match.ended_at), queue: match.queue as Cs2Queue, map: String(match.map), wasPremade: typeof match.was_premade === 'boolean' ? match.was_premade : undefined, rounds: mine.map((row, i) => ({ number: Number(row.round_number), players: [players[i]] })) });
+          }
         }
+        if (active) setMatches(mappedMatches);
+      } catch {
+        if (active) setMatches([]);
+      } finally {
+        if (active) setDataBusy(false);
       }
-      if (active) { setMatches(mappedMatches); setDataBusy(false); }
     };
     void fetchMatchData();
     return () => { active = false; };

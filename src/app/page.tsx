@@ -3,7 +3,7 @@
 import { useEffect, useState } from 'react';
 import { createPortal } from 'react-dom';
 import type { CSSProperties, FormEvent } from 'react';
-import { ArrowDownRight, Check, Crown, LockKeyhole, Settings as SettingsIcon, X } from 'lucide-react';
+import { Check, Crown, LockKeyhole, Settings as SettingsIcon, X } from 'lucide-react';
 import DisconnectedGamePanel from '../components/DisconnectedGamePanel';
 import BrandLogo from '../components/BrandLogo';
 import LanguagePicker from '../components/LanguagePicker';
@@ -108,9 +108,10 @@ export default function Home() {
   useEffect(() => {
     if (!preferencesReady) return;
     document.documentElement.lang = language;
+    document.body.dataset.game = game;
     localStorage.setItem('gamestats-brightness', String(brightness));
     localStorage.setItem('gamestats-scale', String(uiScale));
-  }, [language, brightness, uiScale, preferencesReady]);
+  }, [language, game, brightness, uiScale, preferencesReady]);
   useEffect(() => {
     let active = true;
     if (!authUser || !supabase) { setPremiumActive(false); setPremiumStaff(false); setPremiumLifetime(false); setHasSubscription(false); setPremiumExpiresAt(null); return; }
@@ -219,7 +220,7 @@ export default function Home() {
       {featureGames.map((module,index)=><button type="button" key={module.id}
         className={`module-card ${game===module.id?'selected':''}`} aria-pressed={game===module.id}
         onClick={()=>{chooseGame(module.id);document.getElementById('podglad')?.scrollIntoView({behavior:window.matchMedia('(prefers-reduced-motion: reduce)').matches?'instant':'smooth'});}}>
-        <span className="module-heading"><span className="module-code"><GameMark game={module.id}/></span><strong>{module.title}</strong><ArrowDownRight size={16} aria-hidden="true"/></span>
+        <span className="module-heading"><span className="module-code"><GameMark game={module.id}/></span><strong>{module.title}</strong></span>
         <span className="module-tags">{moduleCopy[language].descriptions[index]}</span>
       </button>)}
     </div>

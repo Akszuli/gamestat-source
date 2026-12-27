@@ -21,9 +21,9 @@ function env(name: string) {
 
 function steamErrorRedirect(origin: string, reason: string) {
   const safeOrigin = allowedOrigins.has(origin) ? origin : 'https://gamestat.eu';
-  const target = new URL(`${safeOrigin}/app/`);
-  target.searchParams.set('steam', 'error');
-  target.searchParams.set('steam_reason', reason);
+  const target = new URL(`${safeOrigin}/steam/complete/`);
+  target.searchParams.set('status', 'error');
+  target.searchParams.set('reason', reason);
   return Response.redirect(target.toString(), 303);
 }
 
@@ -98,11 +98,13 @@ async function steamProfile(steamId: string) {
   const url = new URL('https://api.steampowered.com/ISteamUser/GetPlayerSummaries/v2/');
   url.searchParams.set('key', key);
   url.searchParams.set('steamids', steamId);
-  const response = await fetch(url);
-  if (!response.ok) return { personaName: `Steam ${steamId}`, avatar: null };
-  const json = await response.json() as { response?: { players?: Array<{ personaname?: string; avatarfull?: string }> } };
-  const player = json.response?.players?.[0];
-  return { personaName: player?.personaname || `Steam ${steamId}`, avatar: player?.avatarfull ?? null };
+  try {
+    const response = await fetch(url, { signal: AbortSignal.timeout(8_000) });
+    if (!response.ok) return { personaName: `Steam ${steamId}`, avatar: null };
+    const json = await response.json() as { response?: { players?: Array<{ personaname?: string; avatarfull?: string }> } };
+    const player = json.response?.players?.[0];
+    return { personaName: player?.personaname || `Steam ${steamId}`, avatar: player?.avatarfull ?? null };
+  } catch { return { personaName: `Steam ${steamId}`, avatar: null }; }
 }
 
 async function callback(request: Request) {
@@ -132,7 +134,9 @@ async function callback(request: Request) {
     body: JSON.stringify({ user_id: userId, steamid64: result.steamId, persona_name: profile.personaName, avatar_url: profile.avatar, profile_url: `https://steamcommunity.com/profiles/${result.steamId}/`, connected_at: connectedAt, updated_at: new Date().toISOString() }),
   });
   if (!saved.ok) return steamErrorRedirect(returnOrigin, saved.status === 409 ? 'steam_already_linked' : 'profile_save');
-  return Response.redirect(`${returnOrigin}/app/?steam=connected`, 303);
+  const target = new URL(`${returnOrigin}/steam/complete/`);
+  target.searchParams.set('status', 'connected');
+  return Response.redirect(target.toString(), 303);
 }
 
 Deno.serve(async request => {

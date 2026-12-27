@@ -15,6 +15,7 @@ const csgoProto = import('csgo-protobuf');
 nativeTheme.themeSource = 'dark';
 app.setName('gamestats.eu');
 app.setAppUserModelId('eu.gamestats.desktop');
+const hasSingleInstanceLock = app.requestSingleInstanceLock();
 let mainWindow;
 let splashWindow;
 let startupTimer;
@@ -351,6 +352,15 @@ function showWindow() {
   const window = startupReady ? mainWindow : splashWindow;
   if (window && !window.isDestroyed()) { window.show(); window.focus(); }
 }
+function isSteamReturnLink(value) {
+  try {
+    const url = new URL(value);
+    return url.protocol === 'gamestats:' && url.hostname === 'steam-connected' && (url.pathname === '' || url.pathname === '/');
+  } catch { return false; }
+}
+function handleSecondInstance(commandLine) {
+  if (commandLine.some(isSteamReturnLink)) showWindow();
+}
 function progress(value,message,failed=false) {
   if(!failed && value<startupProgress)return;
   startupProgress=value;
@@ -427,7 +437,13 @@ async function createWindow() {
   progress(5,'Starting application…');
   startMainWindow();
 }
+if (!hasSingleInstanceLock) {
+  app.quit();
+} else {
+app.on('second-instance', (_event, commandLine) => handleSecondInstance(commandLine));
+app.on('open-url', (event, url) => { if (isSteamReturnLink(url)) { event.preventDefault(); showWindow(); } });
 app.whenReady().then(()=>{
+  app.setAsDefaultProtocolClient('gamestats');
   const iconPath=app.isPackaged?path.join(process.resourcesPath,'app-icon.ico'):path.join(__dirname,'..','..','installer','icon.ico');
   tray=new Tray(iconPath);
   tray.setToolTip('gamestat.eu');
@@ -438,3 +454,4 @@ app.whenReady().then(()=>{
 
 app.on('before-quit', () => { allowQuit = true; localServer?.close(); });
 app.on('window-all-closed', () => { if (allowQuit) app.quit(); });
+}

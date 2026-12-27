@@ -1,0 +1,67 @@
+<!doctype html>
+<html lang="pl">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="referrer" content="no-referrer">
+    <meta name="robots" content="noindex,nofollow">
+    <title>Steam połączony | gamestat.eu</title>
+    <style>
+      :root{color-scheme:dark;font-family:Arial,Helvetica,sans-serif;background:#0b0d10;color:#f2f4f6}
+      *{box-sizing:border-box}body{min-height:100vh;margin:0;display:grid;place-items:center;padding:24px}
+      main{width:min(520px,100%);padding:36px;border:1px solid #30363d;border-radius:20px;background:#121619;text-align:center;box-shadow:0 24px 80px #0006}
+      .mark{color:#f0a746;font-size:19px;font-weight:750;letter-spacing:.02em}.icon{width:54px;height:54px;margin:26px auto 16px;display:grid;place-items:center;border:1px solid #355d49;border-radius:16px;background:#14251c;color:#79d4a0;font-size:28px}
+      h1{margin:0;font-size:clamp(25px,6vw,34px);letter-spacing:-.05em}p{margin:12px auto 0;color:#a6afb8;font-size:15px;line-height:1.55}
+      a,button{display:flex;align-items:center;justify-content:center;min-height:46px;margin:24px 0 0;padding:0 18px;border:1px solid #f0a746;border-radius:9px;background:#f0a746;color:#15110a;text-decoration:none;font:600 14px Arial,sans-serif;cursor:pointer}
+      .hint{margin-top:16px;font-size:12px}.error .icon{border-color:#65333a;background:#29171a;color:#ff838a}.error a{border-color:#39414a;background:#171c20;color:#e5e9ec}
+    </style>
+  </head>
+  <body>
+    <main id="card">
+      <div class="mark">gamestat.eu</div>
+      <div class="icon" aria-hidden="true">✓</div>
+      <h1 id="title">Konto Steam połączone</h1>
+      <p id="message">Wróć do aplikacji gamestat.eu. Możesz zamknąć to okno.</p>
+      <a id="open-app" href="gamestats://steam-connected">Otwórz aplikację</a>
+      <p class="hint" id="hint">Jeśli aplikacja nie otworzyła się automatycznie, kliknij przycisk powyżej.</p>
+    </main>
+    <script>
+      (() => {
+        const params = new URLSearchParams(location.search);
+        const connected = params.get('status') === 'connected';
+        const reason = params.get('reason') || '';
+        const card = document.getElementById('card');
+        const title = document.getElementById('title');
+        const message = document.getElementById('message');
+        const hint = document.getElementById('hint');
+        const open = document.getElementById('open-app');
+        const errorText = {
+          invalid_state: 'Ta próba logowania wygasła. Wróć do aplikacji i połącz Steam ponownie.',
+          steam_response_invalid: 'Steam zwrócił nieprawidłową odpowiedź. Wróć do aplikacji i spróbuj ponownie.',
+          steam_signature_invalid: 'Nie udało się potwierdzić logowania Steam. Spróbuj ponownie w aplikacji.',
+          return_state_mismatch: 'Sesja logowania Steam wygasła. Rozpocznij łączenie ponownie w aplikacji.',
+          state_not_found: 'Sesja logowania wygasła lub została już użyta. Spróbuj ponownie w aplikacji.',
+          steam_already_linked: 'To konto Steam jest już połączone z innym kontem GameStats.',
+          profile_save: 'Steam potwierdził logowanie, ale GameStats nie zapisał połączenia. Spróbuj ponownie.',
+          server_error: 'Wystąpił błąd serwera. Spróbuj ponownie po chwili.',
+        };
+        if (!connected) {
+          card.classList.add('error');
+          title.textContent = 'Nie udało się połączyć Steam';
+          message.textContent = errorText[reason] || 'Wróć do aplikacji i spróbuj połączyć konto Steam ponownie.';
+          hint.textContent = 'Możesz zamknąć to okno i wrócić do aplikacji.';
+          open.textContent = 'Wróć do aplikacji';
+        }
+        const polish = /^pl\b/i.test(navigator.language || '');
+        document.documentElement.lang = polish ? 'pl' : 'en';
+        if (!polish) {
+          document.title = connected ? 'Steam linked | gamestat.eu' : 'Steam link failed | gamestat.eu';
+          title.textContent = connected ? 'Steam account linked' : 'Could not link Steam';
+          message.textContent = connected ? 'Return to the gamestat.eu app. You can close this window.' : (errorText[reason] ? 'Return to the app and try connecting Steam again.' : 'Return to the app and try linking your Steam account again.');
+          hint.textContent = connected ? 'If the app did not open, click the button above.' : 'You can close this window and return to the app.';
+          open.textContent = connected ? 'Open app' : 'Return to app';
+        }
+      })();
+    </script>
+  </body>
+</html>

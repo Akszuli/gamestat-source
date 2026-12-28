@@ -47,6 +47,15 @@ const chessDescription: Record<Language,string> = {
   it:'Esplora le partite mossa per mossa. Confronta la precisione, scopri errori e mosse brillanti e ritrova le analisi salvate.',
   ru:'Разбирайте партии ход за ходом. Сравнивайте точность, находите ошибки и блестящие ходы и возвращайтесь к сохранённым разборам.'
 };
+const siteDescription: Record<Language,string> = {
+  en:'One app for all your competitive games. Whether you’re grinding CS2, League of Legends, Valorant, Chess.com, Clash Royale, or TFT, gamestat.eu turns your raw match history into clear, actionable insights. Monitor your progress over time, see what actually works, and uncover areas to improve, all in one place, starting completely free.',
+  pl:'Jedna aplikacja do wszystkich gier rywalizacyjnych. Niezależnie od tego, czy grasz w CS2, League of Legends, Valorant, Chess.com, Clash Royale czy TFT, gamestat.eu zamienia historię meczów w czytelne wskazówki. Śledź postępy, sprawdzaj, co działa, i odkrywaj, co możesz poprawić — wszystko w jednym miejscu, całkowicie za darmo na start.',
+  de:'Eine App für alle deine kompetitiven Spiele. Egal ob CS2, League of Legends, Valorant, Chess.com, Clash Royale oder TFT: gamestat.eu macht aus deinem Spielverlauf klare, hilfreiche Erkenntnisse. Verfolge deinen Fortschritt, erkenne, was funktioniert, und entdecke, wo du dich verbessern kannst — alles an einem Ort und kostenlos zum Start.',
+  fr:'Une seule application pour tous vos jeux compétitifs. Que vous jouiez à CS2, League of Legends, Valorant, Chess.com, Clash Royale ou TFT, gamestat.eu transforme votre historique en conseils clairs et utiles. Suivez vos progrès, découvrez ce qui fonctionne et repérez vos axes d’amélioration, au même endroit et gratuitement pour commencer.',
+  es:'Una app para todos tus juegos competitivos. Tanto si juegas a CS2, League of Legends, Valorant, Chess.com, Clash Royale o TFT, gamestat.eu convierte tu historial en información clara y útil. Sigue tu progreso, descubre qué funciona y encuentra aspectos que mejorar, todo en un mismo lugar y gratis para empezar.',
+  it:'Un’unica app per tutti i tuoi giochi competitivi. Che tu giochi a CS2, League of Legends, Valorant, Chess.com, Clash Royale o TFT, gamestat.eu trasforma la cronologia delle partite in indicazioni chiare e utili. Segui i tuoi progressi, scopri cosa funziona e trova nuovi margini di miglioramento, tutto in un solo posto e gratis per iniziare.',
+  ru:'Одно приложение для всех соревновательных игр. Играете ли вы в CS2, League of Legends, Valorant, Chess.com, Clash Royale или TFT, gamestat.eu превращает историю матчей в понятные и полезные выводы. Следите за прогрессом, узнавайте, что работает, и находите точки роста — всё в одном месте, бесплатно на старте.'
+};
 const descriptionIndex: Partial<Record<GameId,number>> = {cs:0,lol:1,val:2,cr:3};
 export default function Home() {
   const [game, setGame] = useState<GameId>('cs');
@@ -121,6 +130,9 @@ export default function Home() {
   useEffect(() => {
     if (!preferencesReady) return;
     document.documentElement.lang = language;
+    document.querySelector('meta[name="description"]')?.setAttribute('content', siteDescription[language]);
+    document.querySelector('meta[property="og:description"]')?.setAttribute('content', siteDescription[language]);
+    document.querySelector('meta[name="twitter:description"]')?.setAttribute('content', siteDescription[language]);
     document.body.dataset.game = game;
     localStorage.setItem('gamestats-brightness', String(brightness));
     localStorage.setItem('gamestats-scale', String(uiScale));

@@ -3,13 +3,27 @@ import './globals.css';
 import RefreshScreen from '../components/RefreshScreen';
 
 export const metadata: Metadata = {
+  metadataBase: new URL('https://gamestat.eu'),
   title: 'gamestat.eu',
-  description: 'Statystyki, które pomagają grać świadomie. Analizuj formę w CS2, League of Legends i Valorant.',
+  description: 'One app for all your competitive games. Whether you’re grinding CS2, League of Legends, Valorant, Chess.com, Clash Royale, or TFT, gamestat.eu turns your raw match history into clear, actionable insights. Monitor your progress over time, see what actually works, and uncover areas to improve, all in one place, starting completely free.',
+  openGraph: {
+    title: 'gamestat.eu — One app for all your competitive games',
+    description: 'One app for all your competitive games. Whether you’re grinding CS2, League of Legends, Valorant, Chess.com, Clash Royale, or TFT, gamestat.eu turns your raw match history into clear, actionable insights. Monitor your progress over time, see what actually works, and uncover areas to improve, all in one place, starting completely free.',
+    type: 'website',
+    url: 'https://gamestat.eu',
+    images: [{ url: '/icon-192.png', width: 192, height: 192, alt: 'gamestat.eu logo' }],
+  },
+  twitter: {
+    card: 'summary',
+    title: 'gamestat.eu — One app for all your competitive games',
+    description: 'One app for all your competitive games. Track your progress, see what works, and find new ways to improve.',
+    images: ['/icon-192.png'],
+  },
   manifest: '/manifest.json',
   applicationName: 'gamestat.eu',
   icons: { icon: '/icon.svg', shortcut: '/icon.svg', apple: '/icon-192.png' },
 };
-export const viewport: Viewport = { themeColor: '#0b0d10', width: 'device-width', initialScale: 1 };
+export const viewport: Viewport = { themeColor: '#f0a746', width: 'device-width', initialScale: 1 };
 
 export default function RootLayout({ children }: Readonly<{ children: React.ReactNode }>) {
   return <html lang="pl" suppressHydrationWarning><head>

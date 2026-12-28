@@ -1,9 +1,9 @@
-type Cue = 'brilliant' | 'great';
+export type MoveCue = 'move' | 'brilliant' | 'great' | 'blunder' | 'capture' | 'castle' | 'check' | 'mate';
 
 let audioContext: AudioContext | null = null;
 
-/** Short local Web Audio cues; no sound file, network request, or paid service. */
-export function playMoveCue(kind: Cue): void {
+/** Short original local Web Audio cues. No sound file, network request, or paid service. */
+export function playMoveCue(kind: MoveCue): void {
   if (typeof window === 'undefined') return;
   try {
     const Context = window.AudioContext;
@@ -12,27 +12,30 @@ export function playMoveCue(kind: Cue): void {
     const context = audioContext;
     void context.resume().then(() => {
       const now = context.currentTime;
-      const notes = kind === 'brilliant' ? [659.25, 830.61, 987.77] : [587.33, 739.99];
-      notes.forEach((frequency, index) => {
-        const start = now + index * (kind === 'brilliant' ? 0.075 : 0.09);
+      const patterns: Record<MoveCue, { notes: number[]; wave: OscillatorType; volume: number; gap: number; length: number }> = {
+        move: { notes: [470], wave: 'triangle', volume: 0.045, gap: 0.06, length: 0.075 },
+        brilliant: { notes: [659.25, 830.61, 987.77], wave: 'sine', volume: 0.065, gap: 0.075, length: 0.3 },
+        great: { notes: [587.33, 739.99], wave: 'sine', volume: 0.05, gap: 0.085, length: 0.2 },
+        blunder: { notes: [210, 145], wave: 'sawtooth', volume: 0.045, gap: 0.085, length: 0.16 },
+        capture: { notes: [620, 420], wave: 'triangle', volume: 0.05, gap: 0.04, length: 0.11 },
+        castle: { notes: [390, 520], wave: 'sine', volume: 0.045, gap: 0.075, length: 0.14 },
+        check: { notes: [740, 930], wave: 'square', volume: 0.025, gap: 0.07, length: 0.11 },
+        mate: { notes: [523.25, 659.25, 783.99, 1046.5], wave: 'sine', volume: 0.06, gap: 0.075, length: 0.36 },
+      };
+      const pattern = patterns[kind];
+      pattern.notes.forEach((frequency, index) => {
+        const start = now + index * pattern.gap;
         const oscillator = context.createOscillator();
-        const overtone = context.createOscillator();
         const gain = context.createGain();
-        const volume = kind === 'brilliant' ? 0.075 : 0.045;
-        oscillator.type = 'sine';
+        oscillator.type = pattern.wave;
         oscillator.frequency.setValueAtTime(frequency, start);
-        overtone.type = 'triangle';
-        overtone.frequency.setValueAtTime(frequency * 2.01, start);
         gain.gain.setValueAtTime(0.0001, start);
-        gain.gain.exponentialRampToValueAtTime(volume, start + 0.018);
-        gain.gain.exponentialRampToValueAtTime(0.0001, start + (kind === 'brilliant' ? 0.38 : 0.24));
+        gain.gain.exponentialRampToValueAtTime(pattern.volume, start + 0.012);
+        gain.gain.exponentialRampToValueAtTime(0.0001, start + pattern.length);
         oscillator.connect(gain);
-        overtone.connect(gain);
         gain.connect(context.destination);
         oscillator.start(start);
-        overtone.start(start);
-        oscillator.stop(start + 0.42);
-        overtone.stop(start + 0.42);
+        oscillator.stop(start + pattern.length + 0.01);
       });
     }).catch(() => undefined);
   } catch {

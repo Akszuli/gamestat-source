@@ -20,6 +20,10 @@ export type ReviewMove = {
   critical?: boolean;
   ply?: number;
   clock?: string;
+  captured?: string;
+  check?: boolean;
+  mate?: boolean;
+  castle?: boolean;
 };
 
 export function normalizeScore(score: {type: 'cp'|'mate'; value: number}): number {

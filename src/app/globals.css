@@ -620,6 +620,32 @@ body[data-game="tft"]{--accent:#c29aff;--accent-soft:rgba(194,154,255,.13)}
 .review-commentary p{margin:6px 0 0}
 @media(max-width:600px){.chess-example-card{align-items:flex-start;flex-direction:column}}
 
+/* Review board layout, move quality squares, captured pieces and material. */
+.review-playback{width:min(100%,1440px);margin:0 auto;grid-template-columns:minmax(0,min(calc(72vh + 154px),900px)) minmax(280px,440px);justify-content:center;align-items:start;gap:clamp(14px,2vw,28px)}
+.review-board-wrap{grid-template-columns:minmax(118px,142px) minmax(0,1fr);grid-template-rows:auto auto;align-items:stretch;column-gap:10px;row-gap:0}
+.review-player-rail{grid-column:1;grid-row:1}
+.review-board-stage{grid-column:2;grid-row:1;min-width:0}
+.review-board{width:100%;height:auto}
+.review-navigation{grid-column:2;grid-row:2;margin-top:12px}
+.chess-piece-image{width:88%;height:88%;justify-self:center;align-self:center}
+.chess-square.last.move-book{background:#d9b48d}
+.chess-square.last.move-brilliant{background:#43c7b5}
+.chess-square.last.move-great{background:#68a9e8}
+.chess-square.last.move-best{background:#91c94c}
+.chess-square.last.move-excellent{background:#9dcc61}
+.chess-square.last.move-good{background:#a7cd66}
+.chess-square.last.move-inaccuracy{background:#f1c84b}
+.chess-square.last.move-mistake{background:#fa964f}
+.chess-square.last.move-blunder{background:#ef625d}
+.review-material-row{display:flex;align-items:center;justify-content:center;gap:6px;width:100%;min-height:20px;margin-top:2px}
+.review-captured-pieces{display:flex;align-items:center;justify-content:center;gap:2px;min-width:0;flex-wrap:wrap}
+.review-captured-pieces>span{display:inline-flex;align-items:center;gap:0;white-space:nowrap;color:#c5cdd2;font-size:9px}
+.review-captured-pieces img{width:13px;height:13px;object-fit:contain}
+.review-material-row>b{flex:none;color:#aab3ba;font-size:10px;font-variant-numeric:tabular-nums}
+.review-material-row>b.material-positive{color:#8ed068}
+@media(max-width:760px){.review-playback{width:100%;grid-template-columns:minmax(0,1fr);gap:18px}.review-board-wrap{max-width:min(100%,calc(72vh + 150px));margin:auto;grid-template-columns:minmax(112px,138px) minmax(0,1fr)}.review-navigation{grid-column:2;grid-row:2}.review-sidebar{height:auto;min-height:0}}
+@media(max-width:500px){.review-board-wrap{grid-template-columns:minmax(78px,96px) minmax(0,1fr);gap:5px}.review-material-row{gap:3px}.review-captured-pieces img{width:11px;height:11px}}
+
 /* The public Chess.com showcase has a single intentional card edge; the tabs remain outside it. */
 .demo-wrap{scroll-margin-top:92px}
 .dashboard:has(.chess-panel[data-example-only="true"]){overflow:visible;border:0;border-radius:0;background:transparent;box-shadow:none}

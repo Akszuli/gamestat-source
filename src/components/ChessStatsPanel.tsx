@@ -153,15 +153,12 @@ export default function ChessStatsPanel({ language, role, exampleOnly = false }:
   const abortRef = useRef<AbortController|null>(null);
   const runRef = useRef(0);
   const moveListRef = useRef<HTMLDivElement|null>(null);
-  const moveCuesPlayed=useRef(new Set<string>());
   function selectMove(nextIndex:number) {
     setIndex(nextIndex);
     if (nextIndex < 0 || !moves[nextIndex]) return;
-    const key=(selected?.id || '')+':'+nextIndex;
-    if (moveCuesPlayed.current.has(key)) return;
-    moveCuesPlayed.current.add(key);
-    const quality=moves[nextIndex].quality;
-    if (quality==='brilliant' || quality==='great') playMoveCue(quality);
+    const move=moves[nextIndex];
+    const kind=move.mate || move.san.includes('#') ? 'mate' : move.check || move.san.includes('+') ? 'check' : move.castle || /^O-O/.test(move.san) ? 'castle' : move.captured || move.san.includes('x') ? 'capture' : move.quality==='blunder' ? 'blunder' : move.quality==='brilliant' || move.quality==='great' ? move.quality : 'move';
+    playMoveCue(kind);
   }
   useEffect(() => {
     if (!open || !selected || exampleOnly) return;
@@ -291,23 +288,23 @@ export default function ChessStatsPanel({ language, role, exampleOnly = false }:
     abortRef.current?.abort(); abortRef.current = controller;
     try {
       const clocks=moveClocks(game.pgn);
+      const gameChess = new Chess();
+      gameChess.loadPgn(game.pgn);
+      const history = gameChess.history({ verbose: true });
       const cached = await getReview(game.id);
       if (run !== runRef.current) return;
       const bookPromise = loadOpeningBook();
       if (cached && cached.version === REVIEW_VERSION) {
         const book = await bookPromise;
         if (run !== runRef.current) return;
-        const cachedMoves=cached.moves.map((move,ply)=>({...move,clock:clocks[ply] ?? move.clock}));
+        const cachedMoves=cached.moves.map((move,ply)=>({...move,clock:clocks[ply] ?? move.clock,captured:history[ply]?.captured,check:move.san.includes('+'),mate:move.san.includes('#'),castle:/^O-O/.test(move.san)}));
         setInitialFen(cached.initialFen); setMoves(markBookMoves(cachedMoves,cached.initialFen,book)); setProgress(100);
-        if (cachedMoves.some((move,ply)=>move.clock!==cached.moves[ply]?.clock)) {
+        if (cachedMoves.some((move,ply)=>move.clock!==cached.moves[ply]?.clock || move.captured!==cached.moves[ply]?.captured)) {
           const persisted=await saveReview({id:cached.id,game:cached.game,viewer:cached.viewer,moves:cachedMoves,initialFen:cached.initialFen});
           if(run===runRef.current) { setCacheWarning(!persisted); setSaved(await savedReviews()); }
         }
         return;
       }
-      const gameChess = new Chess();
-      gameChess.loadPgn(game.pgn);
-      const history = gameChess.history({ verbose: true });
       const firstFen = history[0]?.before || new Chess().fen();
       setInitialFen(firstFen);
       if (!history.length) throw new Error('empty');
@@ -340,7 +337,8 @@ export default function ChessStatsPanel({ language, role, exampleOnly = false }:
           beforeCp:beforePlayer, afterCp:afterPlayer, secondCp:before.second,
           winDiff:diff, critical:before.second !== null && beforePlayer-before.second > 150, ply,
           accuracy:moveAccuracy(beforePlayer,uci === before.best ? beforePlayer : afterPlayer),
-          whiteChance:winChance(afterWhite), clock:clocks[ply]
+          whiteChance:winChance(afterWhite), clock:clocks[ply], captured:move.captured,
+          check:move.san.includes('+'), mate:move.san.includes('#'), castle:/^O-O/.test(move.san)
         };
       });
       // Confirm exceptional moves at greater depth before awarding great or brilliant.
@@ -401,16 +399,22 @@ export default function ChessStatsPanel({ language, role, exampleOnly = false }:
   const playerProfile=(player:Game['white'])=>({avatar:player.avatar || profiles[player.name.toLowerCase()]?.avatar,title:player.title || profiles[player.name.toLowerCase()]?.title});
   const playerOutcomeClass=(color:Color)=>selected?.result==='1-0'?(color==='w'?'review-player-winner':'review-player-loser'):selected?.result==='0-1'?(color==='b'?'review-player-winner':'review-player-loser'):'';
   const clockAt=(color:Color)=>index<0?undefined:[...moves.slice(0,index+1)].reverse().find(move=>move.color===color)?.clock;
+  const capturedBy=(color:Color)=>index<0?[]:moves.slice(0,index+1).filter(move=>move.color===color&&move.captured).map(move=>move.captured!);
+  const materialPoints:Record<string,number>={p:1,n:3,b:3,r:5,q:9};
+  const currentMaterial=board.flat().reduce((balance,piece)=>piece ? balance+(piece.color==='w'?1:-1)*(materialPoints[piece.type]||0) : balance,0);
+  const materialFor=(color:Color)=>color==='w'?currentMaterial:-currentMaterial;
   const openExample = () => {
     runRef.current++; abortRef.current?.abort();
     setSelected(exampleData.game as Game); setViewer(exampleData.game.white.name);
-    setProfiles({}); moveCuesPlayed.current.clear();
-    setInitialFen(exampleData.initialFen); setMoves(exampleData.moves as ReviewMove[]);
+    setProfiles({});
+    const gameChess=new Chess(); gameChess.loadPgn(exampleData.game.pgn); const history=gameChess.history({verbose:true});
+    const sampleMoves=(exampleData.moves as ReviewMove[]).map((move,ply)=>({...move,captured:history[ply]?.captured,check:move.san.includes('+'),mate:move.san.includes('#'),castle:/^O-O/.test(move.san)}));
+    setInitialFen(exampleData.initialFen); setMoves(sampleMoves);
     setProgress(100); setAnalyzing(false); setError(''); setCacheWarning(false);
     setIndex(-1); setPreview(false); setStarted(false); setOpen(true);
   };
   const openReview = (game: Game, player = loadedUsername) => {
-    moveCuesPlayed.current.clear(); setProfiles({}); setSelected(game); setViewer(player); setOpen(true); setStarted(false); void analyze(game,player);
+    setProfiles({}); setSelected(game); setViewer(player); setOpen(true); setStarted(false); void analyze(game,player);
   };
   const ratingText = (value: number|null) => value === null ? '—' : value + ' Elo';
   const dateText = (date: number) => date ? new Date(date).toLocaleDateString(pl ? 'pl-PL' : 'en-US') : '—';
@@ -525,27 +529,33 @@ export default function ChessStatsPanel({ language, role, exampleOnly = false }:
                 <PlayerPortrait name={player.name} avatar={profile.avatar} title={profile.title}/>
                 <strong title={player.name}>{player.name}</strong><small>{player.rating ? `${player.rating} Elo` : '—'}</small>
                 {clock && <time className="review-clock" aria-label={pl?'Pozostały czas':'Time remaining'}>{clock}</time>}
+                <div className="review-material-row" title={pl?'Zdobyte bierki i bilans materiału':'Captured pieces and material balance'}>
+                  <div className="review-captured-pieces">{Array.from(new Set(capturedBy(color))).map(piece=><span key={piece}><img src={'/chess-pieces/'+(color==='w'?'b':'w')+piece.toUpperCase()+'.png'} alt=""/><small>×{capturedBy(color).filter(item=>item===piece).length}</small></span>)}</div>
+                  <b className={materialFor(color)>0?'material-positive':''}>{materialFor(color)>0?`+${materialFor(color)}`:materialFor(color)}</b>
+                </div>
               </div>;})}</div>
               <EvaluationBar score={evaluation} flipped={flipped} pl={pl}/>
             </div>
             <div className="review-board-stage">
-            <div className="chess-board review-board" aria-label={pl?'Szachownica':'Chessboard'}>
+              <div className="chess-board review-board" aria-label={pl?'Szachownica':'Chessboard'}>
               {board.flatMap((row,r) => row.map((piece,c) => {
                 const square = flipped ? 'hgfedcba'[c] + (r+1) : 'abcdefgh'[c] + (8-r);
                 const last = alternative || (index >= 0 ? moves[index] : null);
-                return <div key={square} title={square} className={'chess-square '+((r+c)%2?'dark':'light')+(last&&(last.from===square||last.to===square)?' last':'')}>
+                const moveQuality:Quality=alternative?'best':index>=0?moves[index].quality:'good';
+                const moveSquare=!!last&&(last.from===square||last.to===square);
+                return <div key={square} title={square} className={'chess-square '+((r+c)%2?'dark':'light')+(moveSquare?' last move-'+moveQuality:'')}>
                   {piece && <img className="chess-piece-image" src={'/chess-pieces/'+piece.color+piece.type.toUpperCase()+'.png'} alt="" draggable={false}/>}
                   {!alternative && index >= 0 && last?.to===square && <span className="review-board-badge"><QualityIcon quality={moves[index].quality}/></span>}
                 </div>;
               }))}
-            </div>
-            </div>
+              </div>
             </div>
             <div className="review-navigation">
               <button className="outline-btn" disabled={index<0} onClick={()=>{setPreview(false);selectMove(Math.max(-1,index-1));}} aria-label={pl?'Poprzedni ruch':'Previous move'}><ArrowLeft size={20}/></button>
               <strong>{alternative ? (pl?'Najlepszy ruch · ':'Best move · ')+alternative.san : index<0?(pl?'Pozycja startowa':'Starting position'):Math.floor(index/2)+1+(index%2?'… ':'. ')+moves[index]?.san}</strong>
               <button className="outline-btn" disabled={preview || index>=moves.length-1} onClick={()=>selectMove(Math.min(moves.length-1,index+1))} aria-label={pl?'Następny ruch':'Next move'}><ArrowRight size={20}/></button>
             </div>
+          </div>
           </div>
           <aside className="review-sidebar">
             <h3>{pl?'Ruchy partii':'Game moves'}</h3>

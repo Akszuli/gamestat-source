@@ -399,6 +399,7 @@ export default function ChessStatsPanel({ language, role, exampleOnly = false }:
   const commentary = useMemo(() => index >= 0 && moves[index] && !preview && role !== 'player'
     ? explainMove(moves[index],index ? moves[index-1].fen : initialFen,pl) : [],[index,moves,initialFen,pl,preview,role]);
   const playerProfile=(player:Game['white'])=>({avatar:player.avatar || profiles[player.name.toLowerCase()]?.avatar,title:player.title || profiles[player.name.toLowerCase()]?.title});
+  const playerOutcomeClass=(color:Color)=>selected?.result==='1-0'?(color==='w'?'review-player-winner':'review-player-loser'):selected?.result==='0-1'?(color==='b'?'review-player-winner':'review-player-loser'):'';
   const clockAt=(color:Color)=>index<0?undefined:[...moves.slice(0,index+1)].reverse().find(move=>move.color===color)?.clock;
   const openExample = () => {
     runRef.current++; abortRef.current?.abort();
@@ -421,14 +422,19 @@ export default function ChessStatsPanel({ language, role, exampleOnly = false }:
   const visibleSaved = saved.filter(row=>matchesChessFilters(row.game,row.viewer,filters,row));
   const hasAdvanced = !!(filters.min || filters.max || filters.brilliant);
 
-  return <section className="chess-panel">
-    <header className="chess-head">
+  return <section className="chess-panel" data-example-only={exampleOnly ? 'true' : undefined}>
+    {!exampleOnly && <header className="chess-head">
       <div><div className="section-kicker">CHESS.COM</div><h2>{pl ? 'Partie i analiza' : 'Games and review'}</h2>
       <p>{exampleOnly ? (pl?'Zobacz, jak ocena silnika i oznaczenia ruchów odsłaniają przebieg partii mistrzowskiej.':'Explore how engine evaluations and move labels reveal the story of a championship game.') : (pl ? 'Wczytaj partie z Chess.com i sprawdź każdy ruch.' : 'Load Chess.com games and review every move.')}</p></div>
-    </header>
+    </header>}
     <article className="chess-example-card">
-      <div><small>{pl?'Mistrzostwa świata · Moskwa 1985':'World Championship · Moscow 1985'}</small><strong>Anatoly Karpov – Garry Kasparov</strong>
-        <span>{pl?'Partia 16 · gotowy przegląd ruch po ruchu':'Game 16 · ready-to-view move review'}</span>
+      <div className="chess-example-info"><small>{pl?'Mistrzostwa świata · Moskwa 1985':'World Championship · Moscow 1985'}</small><strong>Anatoly Karpov – Garry Kasparov</strong>
+        <div className="chess-example-players">
+          <div className="chess-example-player"><PlayerPortrait name={exampleData.game.white.name} avatar={exampleData.game.white.avatar} title={exampleData.game.white.title}/><span><b>{exampleData.game.white.name}</b><small>{exampleData.game.white.rating} Elo · {pl?'białe':'White'}</small></span></div>
+          <span className="chess-example-versus">vs</span>
+          <div className="chess-example-player"><PlayerPortrait name={exampleData.game.black.name} avatar={exampleData.game.black.avatar} title={exampleData.game.black.title}/><span><b>{exampleData.game.black.name}</b><small>{exampleData.game.black.rating} Elo · {pl?'czarne':'Black'}</small></span></div>
+        </div>
+        <span>{pl?'Partia 16 · gotowy przegląd ruch po ruchu · wynik 0–1':'Game 16 · move-by-move review · result 0–1'}</span>
         {exampleOnly && <small className="chess-photo-credit">{pl?'Portrety: ':'Portraits: '}<a href="https://commons.wikimedia.org/wiki/File:Ohra_schaaktoernooi_Karpov,_Bestanddeelnr_933-3781.jpg" target="_blank" rel="noreferrer">Karpov · CC0</a>{' · '}<a href="https://commons.wikimedia.org/wiki/File:Garry_Kasparov_(Luzern_1982).jpg" target="_blank" rel="noreferrer">Kasparov · Klaus Krtschil · CC BY-SA 4.0</a></small>}</div>
       <button className="outline-btn" type="button" onClick={openExample}><BarChart3 size={16}/>{pl?'Przykładowa analiza':'Example review'}</button>
     </article>
@@ -489,7 +495,7 @@ export default function ChessStatsPanel({ language, role, exampleOnly = false }:
             {moves.length ? <EvaluationGraph moves={moves}/> : <div className="review-graph review-graph-empty" aria-hidden="true"/>}
             <div className="review-table">
               <div className="review-table-head"><span>{pl?'Gracze':'Players'}</span>
-                {[selected.white,selected.black].map((player,i) => { const profile=playerProfile(player); return <div key={i} className="review-player"><PlayerPortrait name={player.name} avatar={profile.avatar} title={profile.title} className={i?'black-avatar':'white-avatar'}/><strong>{player.name}</strong><small>{player.rating || '—'}{player.rating ? ' Elo' : ''}</small></div>; })}
+                {[selected.white,selected.black].map((player,i) => { const color=i?'b':'w';const profile=playerProfile(player); return <div key={i} className={'review-player '+playerOutcomeClass(color)}><PlayerPortrait name={player.name} avatar={profile.avatar} title={profile.title} className={i?'black-avatar':'white-avatar'}/><strong>{player.name}</strong><small>{player.rating || '—'}{player.rating ? ' Elo' : ''}</small></div>; })}
               </div>
               <div className="review-table-row"><span>{pl?'Dokładność':'Accuracy'}</span><b>{whiteAccuracy === null?'—':whiteAccuracy+'%'}</b><b>{blackAccuracy === null?'—':blackAccuracy+'%'}</b></div>
               <div className="review-table-row"><span>{pl?'Szacowany ranking':'Estimated rating'}</span>
@@ -514,7 +520,7 @@ export default function ChessStatsPanel({ language, role, exampleOnly = false }:
         </main> : <main className="review-playback">
           <div className="review-board-wrap">
             <div className="review-player-rail">
-              <div className="review-live-players">{([['w',selected.white],['b',selected.black]] as const).map(([color,player])=>{const profile=playerProfile(player);const clock=clockAt(color);return <div className={'review-live-player '+(color==='w'?'white-live':'black-live')} key={color}>
+              <div className="review-live-players">{([['w',selected.white],['b',selected.black]] as const).map(([color,player])=>{const profile=playerProfile(player);const clock=clockAt(color);return <div className={'review-live-player '+(color==='w'?'white-live':'black-live')+' '+playerOutcomeClass(color)} key={color}>
                 <PlayerPortrait name={player.name} avatar={profile.avatar} title={profile.title}/>
                 <strong title={player.name}>{player.name}</strong><small>{player.rating ? `${player.rating} Elo` : '—'}</small>
                 {clock && <time className="review-clock" aria-label={pl?'Pozostały czas':'Time remaining'}>{clock}</time>}
@@ -532,13 +538,13 @@ export default function ChessStatsPanel({ language, role, exampleOnly = false }:
                 </div>;
               }))}
             </div>
-            </div>
             <div className="review-navigation">
               <button className="outline-btn" disabled={index<0} onClick={()=>{setPreview(false);selectMove(Math.max(-1,index-1));}} aria-label={pl?'Poprzedni ruch':'Previous move'}><ArrowLeft size={20}/></button>
               <strong>{alternative ? (pl?'Najlepszy ruch · ':'Best move · ')+alternative.san : index<0?(pl?'Pozycja startowa':'Starting position'):Math.floor(index/2)+1+(index%2?'… ':'. ')+moves[index]?.san}</strong>
               <button className="outline-btn" disabled={preview || index>=moves.length-1} onClick={()=>selectMove(Math.min(moves.length-1,index+1))} aria-label={pl?'Następny ruch':'Next move'}><ArrowRight size={20}/></button>
             </div>
           </div>
+           </div>
           <aside className="review-sidebar">
             <h3>{pl?'Ruchy partii':'Game moves'}</h3>
             <div className="review-current">{index>=0 ? <><QualityIcon quality={moves[index].quality}/><div><strong>{alternative ? (pl?"Najlepszy ruch":"Best move") : names[moves[index].quality][pl?0:1]}</strong><small>{alternative?.san || moves[index].san}</small></div></> : <span>{pl?'Przejdź do pierwszego ruchu.':'Go to the first move.'}</span>}</div>

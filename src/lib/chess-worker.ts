@@ -39,6 +39,7 @@ class StockfishWorker {
       worker.postMessage('uci');
     });
     worker.postMessage('setoption name MultiPV value 2');
+    worker.postMessage('ucinewgame');
   }
   async ready(onDownload?: (fraction: number) => void, timeout?: number) {
     try { await this.start(onDownload,timeout); }
@@ -63,7 +64,6 @@ class StockfishWorker {
         else collector.add(line);
       };
       worker.onerror = () => finish(new Error('engine error'));
-      worker.postMessage('ucinewgame');
       worker.postMessage('position fen '+fen);
       worker.postMessage('go depth '+depth+' nodes '+(depth > 16 ? 1500000 : 400000)+' movetime '+ms);
     });
@@ -83,25 +83,24 @@ export async function analyzePositions(fens: string[], signal: AbortSignal, onPr
   const engines: StockfishWorker[] = [];
   try {
     onProgress('loading',0,1);
-    const first = new StockfishWorker(signal);
-    engines.push(first);
-    await first.ready(fraction=>onProgress('loading',fraction,1));
-    // A second worker shares the browser's cached engine download.
-    if (fens.length >= 8 && (navigator.hardwareConcurrency || 2) >= 4) {
-      const second = new StockfishWorker(signal);
-      engines.push(second);
-      try { await second.ready(undefined,25000); }
-      catch (error) {
-        second.dispose(); engines.pop();
-        if (signal.aborted) throw error;
-      }
-    }
+    const cores = navigator.hardwareConcurrency || 2;
+    const memory = (navigator as Navigator & {deviceMemory?: number}).deviceMemory || 4;
+    const count = fens.length < 8 ? 1 : cores >= 8 && memory >= 8 ? 3 : cores >= 4 ? 2 : 1;
+    for (let i=0;i<count;i++) engines.push(new StockfishWorker(signal));
+    // Start workers together and keep any that started successfully.
+    const ready = await Promise.all(engines.map(async (engine,i) => {
+      try { await engine.ready(i===0 ? fraction=>onProgress('loading',fraction,1) : undefined,i===0 ? 120000 : 25000); return true; }
+      catch { engine.dispose(); return false; }
+    }));
+    for (let i=engines.length-1;i>=0;i--) if (!ready[i]) engines.splice(i,1);
+    if (!engines.length || signal.aborted) throw new Error('engine startup');
     const results: EngineResult[] = new Array(fens.length);
-    let completed = 0;
+    let completed = 0, next = 0;
     onProgress('analyzing',0,fens.length);
-    await Promise.all(engines.map(async (engine,workerIndex) => {
-      for (let index=workerIndex;index<fens.length;index+=engines.length) {
+    await Promise.all(engines.map(async engine => {
+      while (next < fens.length) {
         if (signal.aborted) throw new Error('cancelled');
+        const index = next++;
         results[index] = await engine.evaluate(fens[index],deep);
         onProgress('analyzing',++completed,fens.length);
       }

@@ -578,3 +578,13 @@ body[data-game="tft"]{--accent:#c29aff;--accent-soft:rgba(194,154,255,.13)}
  .review-playback{padding-top:46px}
 }
 @media(max-width:500px){.chess-filter-fields,.chess-filter-fields:has(.chess-brilliant-filter){grid-template-columns:1fr}.chess-filter-fields .chess-brilliant-filter{justify-content:flex-start}}
+
+.review-board-frame{display:grid;grid-template-columns:30px minmax(0,1fr);gap:8px;align-items:stretch}
+.review-eval-bar{position:relative;min-height:0;border-radius:4px;background:#282c2e;border:1px solid #44494c;cursor:help;isolation:isolate}
+.review-eval-white{position:absolute;bottom:0;left:0;right:0;background:#e8e7df;border-radius:0 0 3px 3px;transition:height .25s ease}
+.review-eval-bar.flipped .review-eval-white{top:0;bottom:auto;border-radius:3px 3px 0 0}
+.review-eval-value{position:absolute;bottom:3px;left:50%;transform:translateX(-50%);white-space:nowrap;font-size:9px;font-weight:700;line-height:1.3;padding:1px 2px;background:#282c2e;color:#fff;border-radius:2px;font-variant-numeric:tabular-nums}
+.review-eval-tooltip{position:absolute;left:calc(100% + 8px);top:12px;z-index:5;display:none;white-space:nowrap;padding:8px 11px;background:#202529;color:#fff;border:1px solid #42494f;border-radius:7px;box-shadow:0 4px 12px #0005;font-size:13px;pointer-events:none}
+.review-eval-bar:hover .review-eval-tooltip,.review-eval-bar:focus-visible .review-eval-tooltip{display:block}
+@media(prefers-reduced-motion:reduce){.review-eval-white{transition:none}}
+@media(max-width:500px){.review-board-frame{grid-template-columns:22px minmax(0,1fr);gap:5px}.review-eval-value{font-size:7px}}

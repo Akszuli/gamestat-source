@@ -13,6 +13,7 @@ import { getReview, saveReview, savedReviews, type ChessGame as Game, type Saved
 import { loadOpeningBook, markBookMoves } from '../lib/chess-openings';
 import { REVIEW_VERSION } from '../lib/chess-review-cache';
 import { chessOpponent, emptyChessFilters, matchesChessFilters, periodStart, type ChessFilters, type ChessPeriod } from '../lib/chess-filters';
+import { evaluationLabel, whiteEvaluation, whiteShare } from '../lib/chess-evaluation';
 
 
 const names: Record<Quality, [string,string]> = {
@@ -48,6 +49,17 @@ function parseGames(text: string): Game[] {
 
 function QualityIcon({ quality }: { quality: Quality }) {
   return <img className="review-quality-icon" src={'/chess-qualities/' + quality + (quality === 'great' ? '.svg' : '.png')} alt="" draggable={false}/>;
+}
+
+function EvaluationBar({ score, flipped, pl }: { score: number | null; flipped: boolean; pl: boolean }) {
+  const label = evaluationLabel(score);
+  const advantage = score === null ? (pl?'Brak oceny':'No evaluation') : score > 0.5 ? (pl?'Przewaga białych':'White advantage') : score < -0.5 ? (pl?'Przewaga czarnych':'Black advantage') : (pl?'Równa pozycja':'Equal position');
+  const share = whiteShare(score);
+  return <div className={'review-eval-bar'+(flipped?' flipped':'')} tabIndex={0} role="img" aria-label={advantage+' '+label}>
+    <div className="review-eval-white" style={{height:share+'%'}}/>
+    <span className={'review-eval-value '+(score !== null && score > 0 ? 'on-white':'on-dark')}>{label}</span>
+    <span className="review-eval-tooltip" role="tooltip">{advantage} <b>{label}</b></span>
+  </div>;
 }
 
 function EvaluationGraph({ moves }: { moves: ReviewMove[] }) {
@@ -169,14 +181,14 @@ export default function ChessStatsPanel({ language, role }: { language: Language
       setFilterError(pl?'Podaj zakres dokładności od 0 do 100%.':'Enter a valid accuracy range from 0 to 100%.'); return;
     }
     setFilterError('');
-    if (historyOpen || !archives.length) { setFilters(next); return; }
-    await refreshGames(next);
+    if (historyOpen || !archives.length) { setFilters(next); setFilterOpen(false); return; }
+    if (await refreshGames(next)) setFilterOpen(false);
   }
 
   async function refreshGames(next: ChessFilters) {
     if (next.min !== '' || next.max !== '' || next.brilliant) {
       setGames(saved.filter(row=>row.viewer.toLowerCase()===loadedUsername).map(row=>row.game));
-      setArchiveIndex(archives.length); setFilters(next); return;
+      setArchiveIndex(archives.length); setFilters(next); return true;
     }
     setBusy(true); setError('');
     try {
@@ -191,7 +203,8 @@ export default function ChessStatsPanel({ language, role }: { language: Language
       for (const url of urls) found.push(...await readArchive(url));
       setGames(found.sort((a,b)=>b.date-a.date)); setArchiveIndex(scanAll ? archives.length : urls.length);
       setFilters(next);
-    } catch { setError(pl?'Nie udało się pobrać wszystkich partii. Spróbuj ponownie.':'Could not load all games. Please try again.'); }
+      return true;
+    } catch { setError(pl?'Nie udało się pobrać wszystkich partii. Spróbuj ponownie.':'Could not load all games. Please try again.'); return false; }
     finally { setBusy(false); }
   }
 
@@ -312,6 +325,7 @@ export default function ChessStatsPanel({ language, role }: { language: Language
     return flipped ? squares.slice().reverse().map(row => row.slice().reverse()) : squares;
   },[index,initialFen,moves,flipped,alternative]);
   const fullMoves = Math.ceil(moves.length / 2);
+  const evaluation = index < 0 ? whiteEvaluation(moves[0],true) : whiteEvaluation(moves[index],!!alternative);
   const openReview = (game: Game, player = loadedUsername) => {
     setSelected(game); setViewer(player); setOpen(true); setStarted(false); void analyze(game,player);
   };
@@ -409,6 +423,8 @@ export default function ChessStatsPanel({ language, role }: { language: Language
           </div>
         </main> : <main className="review-playback">
           <div className="review-board-wrap">
+            <div className="review-board-frame">
+            <EvaluationBar score={evaluation} flipped={flipped} pl={pl}/>
             <div className="chess-board review-board" aria-label={pl?'Szachownica':'Chessboard'}>
               {board.flatMap((row,r) => row.map((piece,c) => {
                 const square = flipped ? 'hgfedcba'[c] + (r+1) : 'abcdefgh'[c] + (8-r);
@@ -418,6 +434,7 @@ export default function ChessStatsPanel({ language, role }: { language: Language
                   {!alternative && index >= 0 && last?.to===square && <span className="review-board-badge"><QualityIcon quality={moves[index].quality}/></span>}
                 </div>;
               }))}
+            </div>
             </div>
             <div className="review-navigation">
               <button className="outline-btn" disabled={index<0} onClick={()=>{setPreview(false);setIndex(i=>Math.max(-1,i-1));}} aria-label={pl?'Poprzedni ruch':'Previous move'}><ArrowLeft size={20}/></button>

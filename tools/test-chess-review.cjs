@@ -8,6 +8,13 @@ require.extensions['.ts'] = (module, filename) => {
   module._compile(source,filename);
 };
 const review = require('../src/lib/chess-review.ts');
+const evaluation = require('../src/lib/chess-evaluation.ts');
+assert.equal(evaluation.whiteEvaluation({color:'b',afterCp:125}),-125);
+assert.equal(evaluation.whiteEvaluation({color:'w',beforeCp:80},true),80);
+assert.equal(evaluation.whiteEvaluation(undefined),null);
+assert.equal(evaluation.evaluationLabel(-125),'−1.25');
+assert.equal(evaluation.evaluationLabel(0),'0.00');
+assert.ok(evaluation.whiteShare(200)>50 && evaluation.whiteShare(-200)<50);
 const filters = require('../src/lib/chess-filters.ts');
 const filterGame = {date:new Date(2026,11,28,12).getTime(),white:{name:'Alice'},black:{name:'Bob'}};
 const filterReview = {moves:[{color:'b',quality:'brilliant',accuracy:95,ply:6},{color:'w',quality:'best',accuracy:70,ply:7}]};

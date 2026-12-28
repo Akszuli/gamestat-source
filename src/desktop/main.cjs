@@ -296,8 +296,8 @@ function ensureGsiConfig(info) {
 
 function startGsiReceiver() {
   const tokenPath = path.join(app.getPath('userData'), 'gsi-token');
-  let token;
-  try { token = fs.readFileSync(tokenPath, 'utf8').trim(); } catch { return; }
+  let token = null;
+  try { token = fs.readFileSync(tokenPath, 'utf8').trim(); } catch { /* Chess engine endpoint works without Steam setup. */ }
   if (localServer) return;
   localServer = http.createServer((request, response) => {
     const engineFiles = {

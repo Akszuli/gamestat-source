@@ -16,6 +16,6 @@ export function markBookMoves(moves: ReviewMove[], initialFen: string, book: Ope
   return moves.map((move,index) => {
     const key = move.fen.split(' ').slice(0,4).join(' ');
     inBook = inBook && index < 40 && Object.prototype.hasOwnProperty.call(book,key);
-    return inBook ? {...move,quality:'book'} : move;
+    return inBook && move.quality !== 'brilliant' ? {...move,quality:'book'} : move;
   });
 }

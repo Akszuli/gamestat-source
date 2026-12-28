@@ -517,3 +517,8 @@ body[data-game="tft"]{--accent:#c29aff;--accent-soft:rgba(194,154,255,.13)}
 .app-only .dashboard.chess-dashboard{display:contents!important}
 .chess-panel .chess-head{border:0;border-radius:0;background:transparent;padding:0 0 4px}
 .app-close-dialog h2{margin-top:0}
+
+/* Keep the close control available without a heading taking up review space. */
+.review-floating-close{position:fixed;top:14px;right:14px;z-index:2;background:#14181b}
+.review-overview{padding-top:24px}
+@media(max-width:1000px){.review-shell{padding-right:60px}}

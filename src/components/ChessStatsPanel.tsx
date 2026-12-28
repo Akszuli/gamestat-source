@@ -6,9 +6,11 @@ import { createPortal } from 'react-dom';
 import { ArrowLeft, ArrowRight, BarChart3, X, RotateCcw } from 'lucide-react';
 import type { AccountRole } from './RoleBadge';
 import type { Language } from '../lib/i18n';
-import { classifyMove, moveAccuracy, qualities, qualityPerformance, sideAccuracy, winChance, type Quality, type ReviewMove } from '../lib/chess-review';
+import { classifyMove, moveAccuracy, qualities, qualityPerformance, sideAccuracy, winChance, winDiff, type Quality, type ReviewMove } from '../lib/chess-review';
+import { MultiPvCollector, isSacrifice, type EngineResult } from '../lib/chess-engine';
 import { getReview, saveReview, savedReviews, type ChessGame as Game, type SavedReview } from '../lib/chess-review-cache';
 import { loadOpeningBook, markBookMoves } from '../lib/chess-openings';
+import { REVIEW_VERSION } from '../lib/chess-review-cache';
 
 
 const names: Record<Quality, [string,string]> = {
@@ -146,7 +148,7 @@ export default function ChessStatsPanel({ language }: { language: Language; role
       const cached = await getReview(game.id);
       if (run !== runRef.current) return;
       const bookPromise = loadOpeningBook();
-      if (cached) {
+      if (cached && cached.version === REVIEW_VERSION) {
         const book = await bookPromise;
         if (run !== runRef.current) return;
         setInitialFen(cached.initialFen); setMoves(markBookMoves(cached.moves,cached.initialFen,book)); setProgress(100); return;
@@ -183,6 +185,7 @@ export default function ChessStatsPanel({ language }: { language: Language; role
               candidate.postMessage({progressPort:channel.port2},[channel.port2]);
               candidate.postMessage('uci');
             });
+            candidate.postMessage('setoption name MultiPV value 2');
             return candidate;
           } catch (error) {
             candidate.terminate();
@@ -193,21 +196,19 @@ export default function ChessStatsPanel({ language }: { language: Language; role
       };
       let engine = await startEngine();
       setPhase('analyzing'); setProgress(5);
-      const evaluateOnce = (fen: string) => new Promise<{score:number;best:string}>((resolve,reject) => {
-        let score = 0;
+      const evaluateOnce = (fen: string) => new Promise<EngineResult>((resolve,reject) => {
+        const collector = new MultiPvCollector();
         const timer = setTimeout(() => finish(new Error('timeout')),60000);
         const finish = (error?: Error, best = '') => {
           clearTimeout(timer); cancelRef.current = null;
-          if (error) reject(error); else resolve({score,best});
+          if (error) reject(error);
+          else { try { resolve(collector.result(best,fen)); } catch (e) { reject(e); } }
         };
         cancelRef.current = () => finish(new Error('cancelled'));
         engine.onmessage = event => {
           const line = String(event.data);
-          const cp = line.match(/\bscore cp (-?\d+)/);
-          const mate = line.match(/\bscore mate (-?\d+)/);
-          if (cp) score = Number(cp[1]);
-          if (mate) score = Number(mate[1]) > 0 ? 10000 : -10000;
           if (line.startsWith('bestmove')) finish(undefined,line.split(/\s+/)[1] || '');
+          else collector.add(line);
         };
         engine.onerror = () => finish(new Error('engine'));
         engine.postMessage('position fen ' + fen);
@@ -226,29 +227,20 @@ export default function ChessStatsPanel({ language }: { language: Language; role
       for (const move of history) {
         if (run !== runRef.current) return;
         const after = await evaluate(move.after);
-        const beforeWhite = move.color === 'w' ? before.score : -before.score;
-        const afterWhite = move.color === 'w' ? -after.score : after.score;
-        const beforePlayer = move.color === 'w' ? beforeWhite : -beforeWhite;
-        const afterPlayer = move.color === 'w' ? afterWhite : -afterWhite;
+        // Each UCI score belongs to the side to move. The next position
+        // belongs to the opponent, so negate it for the player who just moved.
+        const beforePlayer = before.score;
+        const afterPlayer = -after.score;
+        const afterWhite = move.color === 'w' ? afterPlayer : -afterPlayer;
         const uci = move.from + move.to + (move.promotion || '');
-        let quality = classifyMove(beforePlayer,afterPlayer,uci,before.best);
-        // Flag a sacrifice only when the engine prefers it and its reply takes
-        // the moved piece for a lower material value.
-        if (quality === 'best' && after.best.slice(2,4) === move.to && afterPlayer >= beforePlayer - 25) {
-          try {
-            const reply = new Chess(move.after).move({
-              from: after.best.slice(0,2), to: after.best.slice(2,4),
-              promotion: after.best[4] || 'q'
-            });
-            const values: Record<string,number> = {p:1,n:3,b:3,r:5,q:9,k:0};
-            if (reply.captured === move.piece && values[move.piece] - (move.captured ? values[move.captured] : 0) >= 2) quality = 'brilliant';
-          } catch { /* The engine reply may be a terminal position. */ }
-        }
+        const diff = winDiff(beforePlayer,afterPlayer);
+        const sacrifice = isSacrifice(move.before,move.after,after.best,move.color);
+        const quality = classifyMove(beforePlayer,afterPlayer,uci,before.best,before.second,sacrifice);
         scored.push({
           san: move.san, uci, best: before.best, color: move.color, from: move.from, to: move.to, fen: move.after,
-          quality,
-          accuracy: moveAccuracy(beforePlayer,afterPlayer),
-          whiteChance: winChance(afterWhite)
+          quality, beforeCp:beforePlayer, afterCp:afterPlayer, secondCp:before.second,
+          winDiff:diff, critical:before.second !== null && beforePlayer-before.second > 150, ply:scored.length,
+          accuracy: moveAccuracy(beforePlayer,afterPlayer), whiteChance: winChance(afterWhite)
         });
         before = after;
         setProgress(5 + Math.floor(scored.length / history.length * 95));
@@ -321,10 +313,7 @@ export default function ChessStatsPanel({ language }: { language: Language; role
     </section>
     {open && selected && createPortal(<div className="review-overlay" role="dialog" aria-modal="true" aria-label={pl?'Przegląd partii':'Game review'}>
       <div className="review-shell">
-        <header className="review-header">
-          <div className="review-heading"><BarChart3 size={22}/><div><h2>{pl?'Przegląd partii':'Game review'}</h2><p>{selected.white.name} · {selected.black.name}</p></div></div>
-          <button className="outline-btn review-close" onClick={close} aria-label={pl?'Zamknij':'Close'}><X size={20}/></button>
-        </header>
+        <button className="outline-btn review-close review-floating-close" onClick={close} aria-label={pl?'Zamknij':'Close'}><X size={20}/></button>
         {!started ? <main className="review-overview">
           <div className="review-paper">
             <EvaluationGraph moves={moves}/>
@@ -340,8 +329,8 @@ export default function ChessStatsPanel({ language }: { language: Language; role
               </div>)}
               <div className="review-table-row review-result"><span>{pl?'Ruchy graczy':'Moves played'}</span><b>{moves.filter(m=>m.color==='w').length}</b><b>{moves.filter(m=>m.color==='b').length}</b></div>
               <div className="review-table-row"><span>{pl?'Szacowany ranking':'Estimated rating'}</span>
-                <b>{ratingText(qualityPerformance(moves,'w'))}</b>
-                <b>{ratingText(qualityPerformance(moves,'b'))}</b></div>
+                <b>{ratingText(qualityPerformance(moves,'w',selected.white.rating,selected.black.rating))}</b>
+                <b>{ratingText(qualityPerformance(moves,'b',selected.white.rating,selected.black.rating))}</b></div>
             </div>
           </div>
           <div className="review-overview-action">
@@ -349,7 +338,7 @@ export default function ChessStatsPanel({ language }: { language: Language; role
             {cacheWarning && <p className="chess-error">{pl?'Nie udało się zapisać analizy na tym urządzeniu.':'Could not save this review on this device.'}</p>}
             {error && <div className="chess-error" role="alert">{error} <button className="outline-btn" onClick={() => void analyze(selected,viewer)}><RotateCcw size={15}/>{pl?'Ponów':'Retry'}</button></div>}
             <button className="primary-btn" disabled={analyzing || !moves.length} onClick={() => {setStarted(true);setIndex(-1);}}>{pl?'Rozpocznij analizę':'Start review'}</button>
-            <small>{pl?'Ranking jest przybliżeniem na podstawie jakości ruchów. Nie uwzględnia rankingu graczy ani wyniku partii.':'Estimated from move quality. Player ratings and the game result are excluded.'}</small>
+            <small>{pl?'Ranking uwzględnia dokładność, rankingi obu graczy i bonus za ruchy genialne.':'The estimate uses accuracy, both player ratings and a bonus for brilliant moves.'}</small>
           </div>
         </main> : <main className="review-playback">
           <div className="review-board-wrap">

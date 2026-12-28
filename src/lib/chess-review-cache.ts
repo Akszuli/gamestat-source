@@ -20,7 +20,8 @@ export type SavedReview = {
   version: number;
 };
 
-const VERSION = 2;
+export const REVIEW_VERSION = 3;
+const VERSION = REVIEW_VERSION;
 const memory = new Map<string,SavedReview>();
 let database: Promise<IDBDatabase> | undefined;
 
@@ -42,9 +43,9 @@ export async function savedReviews(): Promise<SavedReview[]> {
       request.onsuccess = () => resolve(request.result);
       request.onerror = () => reject(request.error);
     });
-    for (const row of rows) if (row.version === VERSION) memory.set(row.id,row);
+    for (const row of rows) if (row.version >= 2) memory.set(row.id,row);
   } catch { /* The in-memory copy remains available for this session. */ }
-  return [...memory.values()].filter(row => row.version === VERSION).sort((a,b) => b.savedAt-a.savedAt);
+  return [...memory.values()].filter(row => row.version >= 2).sort((a,b) => b.savedAt-a.savedAt);
 }
 
 export async function getReview(id: string): Promise<SavedReview | undefined> {

@@ -40,9 +40,9 @@ Testy lokalne nie zastępują testu płatności w trybie testowym Stripe ani tes
 
 ## Wydania
 
-Ustaw wersję w `desktop/package.json` i pliku blokady zależności. W ustawieniach repozytorium dodaj zmienne Actions `NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY` i opcjonalnie `NEXT_PUBLIC_DEMO_API_URL`. Wypchnięcie taga zgodnego z wersją, np. `v1.0.25`, uruchamia budowanie na Windows. Wydanie zawiera instalator i `SHA256SUMS.txt`. Publiczne repozytorium otrzymuje również poświadczenie pochodzenia artefaktu GitHub Actions.
+Ustaw wersję w `desktop/package.json` i pliku blokady zależności. W ustawieniach repozytorium dodaj zmienne Actions `NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY` i opcjonalnie `NEXT_PUBLIC_DEMO_API_URL`. Wypchnięcie taga zgodnego z wersją, np. `v1.0.26`, uruchamia budowanie na Windows. Wydanie zawiera instalator i `SHA256SUMS.txt`. Publiczne repozytorium otrzymuje również poświadczenie pochodzenia artefaktu GitHub Actions.
 
-Po pobraniu porównaj wynik polecenia PowerShell `Get-FileHash .\gamestats-setup-1.0.25.exe -Algorithm SHA256` z plikiem sum z tego samego wydania. Jeśli masz GitHub CLI, możesz też użyć `gh attestation verify .\gamestats-setup-1.0.25.exe --repo Akszuli/gamestat-source`. Suma potwierdza zgodność pliku z opublikowaną wartością, a poświadczenie wiąże artefakt z procesem budowania.
+Po pobraniu porównaj wynik polecenia PowerShell `Get-FileHash .\gamestats-setup-1.0.26.exe -Algorithm SHA256` z plikiem sum z tego samego wydania. Jeśli masz GitHub CLI, możesz też użyć `gh attestation verify .\gamestats-setup-1.0.26.exe --repo Akszuli/gamestat-source`. Suma potwierdza zgodność pliku z opublikowaną wartością, a poświadczenie wiąże artefakt z procesem budowania.
 
 ## Prywatność i bezpieczeństwo
 
@@ -58,7 +58,9 @@ Kod jest dostępny na licencji MIT. Nazwy i znaki gier należą do ich właścic
 
 Panel pobiera publiczne partie Chess.com i analizuje je silnikiem Stockfish 19 w pełnej wersji jednowątkowej. Pliki silnika są przygotowywane z pakietu npm podczas budowania. Pierwsze uruchomienie może pobrać około 99 MB.
 
-Dokładność jest liczona osobno dla każdego gracza na podstawie zmian szans wygranej. Wzór na dokładność ruchu opiera się na [opisie metryki Lichess](https://lichess.org/page/accuracy). Wynik może różnić się od Chess.com. Szacowany ranking wykorzystuje dokładność i rozkład ocen ruchów, bez rankingu graczy i wyniku partii. Jest to własna skala przybliżona od 100 do 3200 Elo, która nie odtwarza niepublicznego wzoru Chess.com. Analizy są zapisywane w pamięci przeglądarki aplikacji i można je ponownie otworzyć w sekcji Analizowane partie. Ocena genialnych ruchów jest heurystyczna i uwzględnia możliwą ofiarę materiału.
+Dokładność CAPS jest średnią ważoną dokładności półruchów. Ruchy książkowe w pierwszych sześciu półruchach ze stratą szans poniżej 2 punktów procentowych są pomijane, a pozycje krytyczne mają wagę 1,5. Stockfish działa w trybie MultiPV 2. Ruch genialny wymaga ofiary materiału, przewagi najlepszego wariantu nad drugim o co najmniej 150 cp, straty szans do 2 punktów i oceny przed ruchem poniżej 700 cp. Ranking wykorzystuje rankingi obu graczy, CAPS i bonus do 400 punktów za ruchy genialne. Limit 100–3200 dotyczy wyniku przed bonusem. Jest to podany model szacunkowy, a wyniki mogą różnić się od Chess.com. Starsze zapisane analizy są przeliczane przy pierwszym otwarciu.
 
 
 Biblioteka debiutów korzysta z danych [Lichess chess-openings](https://github.com/lichess-org/chess-openings) na licencji CC0. Ruchy z biblioteki są oznaczane jako książkowe. Plik pozycji można odtworzyć poleceniem "node tools/build-chess-openings.cjs".
+
+Test obliczeń i działania MultiPV po przygotowaniu silnika: `node tools/test-chess-review.cjs`.

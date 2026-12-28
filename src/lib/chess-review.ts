@@ -13,21 +13,37 @@ export type ReviewMove = {
   from: string;
   to: string;
   fen: string;
+  beforeCp?: number;
+  afterCp?: number;
+  secondCp?: number | null;
+  winDiff?: number;
+  critical?: boolean;
+  ply?: number;
 };
 
+export function normalizeScore(score: {type: 'cp'|'mate'; value: number}): number {
+  const cp = score.type === 'cp' ? score.value :
+    score.value > 0 ? 10000 - score.value * 100 :
+    score.value < 0 ? -10000 + Math.abs(score.value) * 100 : -10000;
+  return Math.max(-10000, Math.min(10000, cp));
+}
+
 export function winChance(cp: number): number {
-  return 100 / (1 + Math.exp(-0.00368208 * Math.max(-10000, Math.min(10000, cp))));
+  return 50 + 50 * (2 / (1 + Math.exp(-0.00368208 * Math.max(-10000, Math.min(10000, cp)))) - 1);
+}
+
+export function winDiff(before: number, after: number): number {
+  return Math.max(0, winChance(before) - winChance(after));
 }
 
 export function moveAccuracy(before: number, after: number): number {
-  const drop = Math.max(0, winChance(before) - winChance(after));
-  if (drop < 0.01) return 100;
-  return Math.max(0, Math.min(100, 103.1668 * Math.exp(-0.04354 * drop) - 3.1669));
+  return Math.max(0, Math.min(100, 103.1668 * Math.exp(-0.04354 * winDiff(before, after)) - 3.1669));
 }
 
-export function classifyMove(before: number, after: number, played: string, best: string): Quality {
+export function classifyMove(before: number, after: number, played: string, best: string, second: number | null, sacrifice: boolean): Quality {
+  const drop = winDiff(before, after);
+  if (played === best && sacrifice && second !== null && before - second >= 150 && drop <= 2 && before < 700) return 'brilliant';
   if (played === best) return 'best';
-  const drop = Math.max(0, winChance(before) - winChance(after));
   if (drop >= 20) return 'blunder';
   if (drop >= 10) return 'mistake';
   if (drop >= 5) return 'inaccuracy';
@@ -35,25 +51,36 @@ export function classifyMove(before: number, after: number, played: string, best
   return 'good';
 }
 
-export function sideAccuracy(moves: ReviewMove[], color: Color): number | null {
-  const scores = moves.filter(move => move.color === color).map(move => move.accuracy);
-  if (!scores.length) return null;
-  const mean = scores.reduce((a,b) => a+b, 0) / scores.length;
-  const harmonic = scores.length / scores.reduce((a,b) => a + 1 / Math.max(0.01,b), 0);
-  return Math.round((mean + harmonic) / 2 * 10) / 10;
+function weightedCaps(moves: ReviewMove[], color: Color): number | null {
+  const side = moves.filter(m => m.color === color);
+  if (!side.length) return null;
+  const included = side.filter(m => !(m.quality === 'book' && (m.ply ?? 0) < 6 && (m.winDiff ?? Infinity) < 2));
+  // An all-book game has no scored moves after the opening exclusion.
+  if (!included.length) return null;
+  let sum = 0, weight = 0;
+  for (const move of included) {
+    const w = move.critical ? 1.5 : 1;
+    sum += move.accuracy * w;
+    weight += w;
+  }
+  return sum / weight;
 }
 
-// An estimate of the quality of this game's moves, independent of player rating and result.
-export function qualityPerformance(moves: ReviewMove[], color: Color): number | null {
-  const side = moves.filter(move => move.color === color);
-  const accuracy = sideAccuracy(moves,color);
-  if (!side.length || accuracy === null) return null;
-  const weights: Record<Quality,number> = {
-    brilliant:100, book:90, best:100, excellent:94, good:80, inaccuracy:55, mistake:25, blunder:0
-  };
-  const quality = side.reduce((sum,move) => sum + weights[move.quality],0) / side.length;
-  const combined = accuracy * 0.65 + quality * 0.35;
-  const confidence = Math.min(1, side.length / 25);
-  const adjusted = combined * confidence + 65 * (1 - confidence);
-  return Math.max(100,Math.min(3200,Math.round(100 + 3100 * Math.pow(adjusted / 100, 2.2))));
+export function sideAccuracy(moves: ReviewMove[], color: Color): number | null {
+  const caps = weightedCaps(moves,color);
+  return caps === null ? null : Math.round(caps * 10) / 10;
+}
+
+export function qualityPerformance(moves: ReviewMove[], color: Color, whiteRating: number, blackRating: number): number | null {
+  const caps = weightedCaps(moves, color);
+  const own = color === 'w' ? whiteRating : blackRating;
+  const opponent = color === 'w' ? blackRating : whiteRating;
+  if (caps === null || !Number.isFinite(own) || !Number.isFinite(opponent) || own <= 0 || opponent <= 0) return null;
+  const base = 0.60 * own + 0.40 * opponent;
+  const expected = 50 + (base - 800) * 0.0185;
+  let elo = base + (caps - expected) * 36.5;
+  if (caps > 92) elo += (caps - 92) * 25;
+  elo = Math.max(100, Math.min(3200, elo));
+  const brilliant = moves.filter(m => m.color === color && m.quality === 'brilliant').length;
+  return Math.round(elo + Math.min(brilliant * 150, 400));
 }

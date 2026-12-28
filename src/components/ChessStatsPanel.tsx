@@ -518,6 +518,7 @@ export default function ChessStatsPanel({ language, role, exampleOnly = false }:
             <small>{pl?'Ranking uwzględnia dokładność, rankingi graczy, wynik partii i bonus za ruchy genialne.':'The estimate uses accuracy, both ratings, the result and a bonus for brilliant moves.'}</small>
           </div>
         </main> : <main className="review-playback">
+          <div className="review-board-column">
           <div className="review-board-wrap">
             <div className="review-player-rail">
               <div className="review-live-players">{([['w',selected.white],['b',selected.black]] as const).map(([color,player])=>{const profile=playerProfile(player);const clock=clockAt(color);return <div className={'review-live-player '+(color==='w'?'white-live':'black-live')+' '+playerOutcomeClass(color)} key={color}>
@@ -538,13 +539,14 @@ export default function ChessStatsPanel({ language, role, exampleOnly = false }:
                 </div>;
               }))}
             </div>
+            </div>
+            </div>
             <div className="review-navigation">
               <button className="outline-btn" disabled={index<0} onClick={()=>{setPreview(false);selectMove(Math.max(-1,index-1));}} aria-label={pl?'Poprzedni ruch':'Previous move'}><ArrowLeft size={20}/></button>
               <strong>{alternative ? (pl?'Najlepszy ruch · ':'Best move · ')+alternative.san : index<0?(pl?'Pozycja startowa':'Starting position'):Math.floor(index/2)+1+(index%2?'… ':'. ')+moves[index]?.san}</strong>
               <button className="outline-btn" disabled={preview || index>=moves.length-1} onClick={()=>selectMove(Math.min(moves.length-1,index+1))} aria-label={pl?'Następny ruch':'Next move'}><ArrowRight size={20}/></button>
             </div>
           </div>
-           </div>
           <aside className="review-sidebar">
             <h3>{pl?'Ruchy partii':'Game moves'}</h3>
             <div className="review-current">{index>=0 ? <><QualityIcon quality={moves[index].quality}/><div><strong>{alternative ? (pl?"Najlepszy ruch":"Best move") : names[moves[index].quality][pl?0:1]}</strong><small>{alternative?.san || moves[index].san}</small></div></> : <span>{pl?'Przejdź do pierwszego ruchu.':'Go to the first move.'}</span>}</div>

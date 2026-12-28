@@ -578,8 +578,9 @@ body[data-game="tft"]{--accent:#c29aff;--accent-soft:rgba(194,154,255,.13)}
 }
 @media(max-width:500px){.chess-filter-fields,.chess-filter-fields:has(.chess-brilliant-filter){grid-template-columns:1fr}.chess-filter-fields .chess-brilliant-filter{justify-content:flex-start}}
 
-.review-board-wrap{display:grid;grid-template-columns:minmax(118px,142px) minmax(0,1fr);align-items:start;gap:12px;width:100%;max-width:min(calc(76vh + 154px),1000px);margin:0}
-.review-player-rail{display:grid;grid-template-columns:minmax(0,1fr) 24px;align-items:stretch;gap:8px;height:min(76vh,850px);min-height:320px}
+.review-board-column{width:100%;min-width:0}
+.review-board-wrap{display:grid;grid-template-columns:minmax(118px,142px) minmax(0,1fr);align-items:stretch;gap:12px;width:100%;max-width:min(calc(76vh + 154px),1000px);margin:0}
+.review-player-rail{display:grid;grid-template-columns:minmax(0,1fr) 24px;align-items:stretch;gap:8px;height:auto;min-height:0}
 .review-live-players{display:flex;flex-direction:column;justify-content:space-between;gap:14px;min-width:0}
 .review-live-player{display:grid;justify-items:center;align-content:start;gap:6px;min-width:0;padding:10px 6px;border:1px solid #30363c;border-radius:12px;background:#14181b;text-align:center}
 .review-live-player.black-live{align-self:flex-end}
@@ -604,7 +605,7 @@ body[data-game="tft"]{--accent:#c29aff;--accent-soft:rgba(194,154,255,.13)}
 .review-eval-tooltip{position:absolute;left:calc(100% + 8px);top:12px;z-index:5;display:none;white-space:nowrap;padding:8px 11px;background:#202529;color:#fff;border:1px solid #42494f;border-radius:7px;box-shadow:0 4px 12px #0005;font-size:13px;pointer-events:none}
 .review-eval-bar:hover .review-eval-tooltip,.review-eval-bar:focus-visible .review-eval-tooltip{display:block}
 @media(prefers-reduced-motion:reduce){.review-eval-white{transition:none}}
-@media(max-width:760px){.review-board-wrap{max-width:min(100%,calc(72vh + 150px));margin:auto;grid-template-columns:minmax(112px,138px) minmax(0,1fr);gap:8px}.review-player-rail{height:min(72vh,720px);min-height:260px;grid-template-columns:minmax(0,1fr) 20px;gap:5px}.review-live-player{padding:7px 3px}.review-live-player .review-portrait-image{width:38px;height:38px}}
+@media(max-width:760px){.review-board-wrap{max-width:min(100%,calc(72vh + 150px));margin:auto;grid-template-columns:minmax(112px,138px) minmax(0,1fr);gap:8px}.review-player-rail{height:auto;min-height:0;grid-template-columns:minmax(0,1fr) 20px;gap:5px}.review-live-player{padding:7px 3px}.review-live-player .review-portrait-image{width:38px;height:38px}}
 @media(max-width:500px){.review-board-wrap{max-width:100%;grid-template-columns:minmax(78px,96px) minmax(0,1fr);gap:5px}.review-player-rail{grid-template-columns:minmax(0,1fr) 16px}.review-live-player{padding:6px 2px}.review-live-player>strong{font-size:10px}.review-live-player>small{font-size:9px}.review-player-rail .review-portrait-image{width:32px;height:32px}.review-clock{padding:4px;font-size:10px}.review-eval-value{font-size:7px}}
 
 .chess-example-card{display:flex;align-items:center;justify-content:space-between;gap:16px;padding:18px 20px;border:1px solid #343c42;border-radius:12px;background:#15191c}

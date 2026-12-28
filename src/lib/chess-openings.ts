@@ -1,21 +1,29 @@
 import type { ReviewMove } from './chess-review';
 
-type OpeningBook = Record<string,string>;
-let loading: Promise<OpeningBook | null> | undefined;
+import openingPositions from '../../public/chess-opening-positions.json';
 
-export function loadOpeningBook(): Promise<OpeningBook | null> {
-  if (!loading) loading = fetch('/chess-opening-positions.json', { signal: AbortSignal.timeout(15000) })
-    .then(response => { if (!response.ok) throw new Error('Opening book unavailable'); return response.json() as Promise<OpeningBook>; })
-    .catch(() => { loading = undefined; return null; });
-  return loading;
+type OpeningBook = Record<string,string>;
+// Bundle the opening positions with the review so a separate request cannot fail.
+export function loadOpeningBook(): Promise<OpeningBook> {
+  return Promise.resolve(openingPositions as OpeningBook);
 }
 
 export function markBookMoves(moves: ReviewMove[], initialFen: string, book: OpeningBook | null): ReviewMove[] {
   if (!book || !initialFen.startsWith('rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq -')) return moves;
-  let inBook = true;
+  let opening = true;
   return moves.map((move,index) => {
     const key = move.fen.split(' ').slice(0,4).join(' ');
-    inBook = inBook && index < 40 && Object.prototype.hasOwnProperty.call(book,key);
-    return inBook && move.quality !== 'brilliant' ? {...move,quality:'book'} : move;
+    const known = index < 40 && Object.prototype.hasOwnProperty.call(book,key);
+    // Early, sound development can transpose into theory beyond the stored lines.
+    const home = move.color === 'w' ? '1' : '8';
+    const pawnHome = move.color === 'w' ? '2' : '7';
+    const development = /^O-O(?:-O)?[+#]?$/.test(move.san) ||
+      (/^[NB]/.test(move.san) && move.from[1] === home) ||
+      (/^[bcdefg]/.test(move.san) && move.from[1] === pawnHome);
+    const inferred = opening && index < 12 && development &&
+      (move.winDiff ?? Infinity) < 2 && Math.abs(move.beforeCp ?? Infinity) <= 150;
+    const bookMove = known || inferred;
+    if (!bookMove) opening = false;
+    return bookMove && move.quality !== 'brilliant' ? {...move,quality:'book'} : move;
   });
 }

@@ -6,7 +6,7 @@ import { createPortal } from 'react-dom';
 import { ArrowLeft, ArrowRight, BarChart3, X, RotateCcw } from 'lucide-react';
 import type { AccountRole } from './RoleBadge';
 import type { Language } from '../lib/i18n';
-import { classifyMove, moveAccuracy, qualities, qualityPerformance, sideAccuracy, winChance, winDiff, type Quality, type ReviewMove } from '../lib/chess-review';
+import { classifyMove, moveAccuracy, qualities, qualityPerformance, ratingBreakdown, sideAccuracy, winChance, winDiff, type Quality, type ReviewMove } from '../lib/chess-review';
 import { MultiPvCollector, isSacrifice, type EngineResult } from '../lib/chess-engine';
 import { getReview, saveReview, savedReviews, type ChessGame as Game, type SavedReview } from '../lib/chess-review-cache';
 import { loadOpeningBook, markBookMoves } from '../lib/chess-openings';
@@ -15,6 +15,7 @@ import { REVIEW_VERSION } from '../lib/chess-review-cache';
 
 const names: Record<Quality, [string,string]> = {
   brilliant: ['Genialny','Brilliant'],
+  great: ['Świetny','Great'],
   book: ['Książkowy','Book'],
   best: ['Najlepszy','Best'],
   excellent: ['Doskonały','Excellent'],
@@ -44,7 +45,7 @@ function parseGames(text: string): Game[] {
 }
 
 function QualityIcon({ quality }: { quality: Quality }) {
-  return <img className="review-quality-icon" src={'/chess-qualities/' + quality + '.png'} alt="" draggable={false}/>;
+  return <img className="review-quality-icon" src={'/chess-qualities/' + quality + (quality === 'great' ? '.svg' : '.png')} alt="" draggable={false}/>;
 }
 
 function EvaluationGraph({ moves }: { moves: ReviewMove[] }) {
@@ -55,7 +56,7 @@ function EvaluationGraph({ moves }: { moves: ReviewMove[] }) {
       <path d={'M0,100 L' + line.replaceAll(' ',' L') + ' L1000,100 Z'} fill="#54534e"/>
       <line x1="0" x2="1000" y1="50" y2="50" stroke="#a9a69d" strokeWidth="1" vectorEffect="non-scaling-stroke"/>
       <polyline points={line} fill="none" stroke="#6b7766" strokeWidth="1.5" vectorEffect="non-scaling-stroke"/>
-      {moves.map((move,i) => ['mistake','blunder','brilliant'].includes(move.quality) &&
+      {moves.map((move,i) => ['mistake','blunder','brilliant','great'].includes(move.quality) &&
         <circle key={i} cx={(i+1)*1000/moves.length} cy={100-move.whiteChance} r="3" fill={move.quality==='blunder'?'#d65148':'#d99a42'} />)}
     </svg>
   </div>;
@@ -233,14 +234,14 @@ export default function ChessStatsPanel({ language }: { language: Language; role
         const afterPlayer = -after.score;
         const afterWhite = move.color === 'w' ? afterPlayer : -afterPlayer;
         const uci = move.from + move.to + (move.promotion || '');
-        const diff = winDiff(beforePlayer,afterPlayer);
+        const diff = uci === before.best ? 0 : winDiff(beforePlayer,afterPlayer);
         const sacrifice = isSacrifice(move.before,move.after,after.best,move.color);
         const quality = classifyMove(beforePlayer,afterPlayer,uci,before.best,before.second,sacrifice);
         scored.push({
           san: move.san, uci, best: before.best, color: move.color, from: move.from, to: move.to, fen: move.after,
           quality, beforeCp:beforePlayer, afterCp:afterPlayer, secondCp:before.second,
           winDiff:diff, critical:before.second !== null && beforePlayer-before.second > 150, ply:scored.length,
-          accuracy: moveAccuracy(beforePlayer,afterPlayer), whiteChance: winChance(afterWhite)
+          accuracy: moveAccuracy(beforePlayer,uci === before.best ? beforePlayer : afterPlayer), whiteChance: winChance(afterWhite)
         });
         before = after;
         setProgress(5 + Math.floor(scored.length / history.length * 95));
@@ -261,6 +262,20 @@ export default function ChessStatsPanel({ language }: { language: Language; role
       if (run === runRef.current) setAnalyzing(false);
     }
   }
+
+  useEffect(() => {
+    if (!selected || !moves.length) return;
+    for (const color of ['w','b'] as const) {
+      const result = ratingBreakdown(moves,color,selected.white.rating,selected.black.rating);
+      if (result) console.info('Chess review', {
+        Gracz: color === 'w' ? selected.white.name : selected.black.name,
+        CAPS_Gracza: Number(result.caps.toFixed(2)),
+        Elo_Bazowe: Number(result.baseElo.toFixed(2)),
+        Liczba_Genialnych: result.brilliant,
+        Ostateczne_Elo: result.finalElo
+      });
+    }
+  },[moves,selected]);
 
   const whiteAccuracy = useMemo(() => sideAccuracy(moves,'w'),[moves]);
   const blackAccuracy = useMemo(() => sideAccuracy(moves,'b'),[moves]);
@@ -316,7 +331,7 @@ export default function ChessStatsPanel({ language }: { language: Language; role
         <button className="outline-btn review-close review-floating-close" onClick={close} aria-label={pl?'Zamknij':'Close'}><X size={20}/></button>
         {!started ? <main className="review-overview">
           <div className="review-paper">
-            <EvaluationGraph moves={moves}/>
+            {moves.length ? <EvaluationGraph moves={moves}/> : <div className="review-graph review-graph-empty" aria-hidden="true"/>}
             <div className="review-table">
               <div className="review-table-head"><span>{pl?'Gracze':'Players'}</span>
                 {[selected.white,selected.black].map((player,i) => <div key={i} className="review-player"><b className={i?'black-avatar':'white-avatar'}>{player.name.slice(0,2).toUpperCase()}</b><strong>{player.name}</strong><small>{player.rating || '—'}</small></div>)}
@@ -334,7 +349,7 @@ export default function ChessStatsPanel({ language }: { language: Language; role
             </div>
           </div>
           <div className="review-overview-action">
-            {analyzing && <div className="review-progress"><span>{phase === 'loading' ? (pl?'Ładowanie silnika':'Loading engine') : (pl?'Analizuję partię':'Analyzing game')} · {progress}%</span><progress max={100} value={progress}/></div>}
+            <div className="review-progress" role="status"><span>{analyzing ? (phase === 'loading' ? (pl?'Uruchamianie silnika':'Starting engine') : (pl?'Analiza ruchów':'Analyzing moves')) : moves.length ? (pl?'Analiza gotowa':'Analysis ready') : (pl?'Analiza oczekuje':'Analysis pending')} · {progress}%</span><progress max={100} value={progress}/></div>
             {cacheWarning && <p className="chess-error">{pl?'Nie udało się zapisać analizy na tym urządzeniu.':'Could not save this review on this device.'}</p>}
             {error && <div className="chess-error" role="alert">{error} <button className="outline-btn" onClick={() => void analyze(selected,viewer)}><RotateCcw size={15}/>{pl?'Ponów':'Retry'}</button></div>}
             <button className="primary-btn" disabled={analyzing || !moves.length} onClick={() => {setStarted(true);setIndex(-1);}}>{pl?'Rozpocznij analizę':'Start review'}</button>

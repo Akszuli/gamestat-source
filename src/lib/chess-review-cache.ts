@@ -20,7 +20,7 @@ export type SavedReview = {
   version: number;
 };
 
-export const REVIEW_VERSION = 3;
+export const REVIEW_VERSION = 5;
 const VERSION = REVIEW_VERSION;
 const memory = new Map<string,SavedReview>();
 let database: Promise<IDBDatabase> | undefined;

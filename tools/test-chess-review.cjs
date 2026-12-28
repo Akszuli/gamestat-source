@@ -15,17 +15,33 @@ assert.equal(review.normalizeScore({type:'mate',value:-3}),-9700);
 assert.equal(review.normalizeScore({type:'cp',value:20000}),10000);
 assert.equal(review.winChance(0),50);
 assert.equal(review.moveAccuracy(0,0),99.9999);
-assert.equal(review.classifyMove(100,100,'e2e4','e2e4',-60,true),'brilliant');
-assert.notEqual(review.classifyMove(700,700,'e2e4','e2e4',500,true),'brilliant');
+assert.equal(review.classifyMove(100,100,'e2e4','e2e4',-80,true),'brilliant');
+assert.equal(review.classifyMove(100,100,'e2e4','e2e4',-80,false),'great');
+assert.equal(review.classifyMove(100,100,'e2e4','e2e4',50,false),'best');
+assert.equal(review.classifyMove(451,451,'e2e4','e2e4',200,true),'best');
+assert.equal(review.classifyMove(-151,-151,'e2e4','e2e4',-400,true),'best');
+assert.equal(review.classifyMove(100,100,'d2d4','e2e4',-100,true),'excellent');
 const sample = [
   {color:'w',quality:'book',accuracy:100,ply:0,winDiff:0},
   {color:'w',quality:'best',accuracy:100,ply:6,critical:true},
   {color:'w',quality:'mistake',accuracy:50,ply:8}
 ];
 assert.equal(review.sideAccuracy(sample,'w'),80);
-assert.equal(review.qualityPerformance(sample,'w',1000,1000),Math.round(1000+(80-(50+200*.0185))*36.5));
+assert.equal(review.qualityPerformance(sample,'w',1000,1000),Math.round(1000+(80-(50+200*.02))*32));
+for (const [caps,elo] of [[60,1120],[70,1440]]) {
+  assert.equal(review.qualityPerformance([{color:'w',quality:'best',accuracy:caps,ply:6}],'w',800,800),elo);
+}
 const bonus = [{color:'w',quality:'brilliant',accuracy:100,ply:6}];
-assert.equal(review.qualityPerformance(bonus,'w',3000,3000),3350);
+assert.equal(review.qualityPerformance(bonus,'w',3000,3000),3342);
+const {markBookMoves} = require('../src/lib/chess-openings.ts');
+const book = require('../public/chess-opening-positions.json');
+const opening = new Chess();
+const initial = opening.fen();
+const openingMoves = ['e4','d6','Nf3','Nf6','Nc3','g6','Bb5+','Nc6'].map((san,ply)=>{
+  const move=opening.move(san);
+  return {san,color:move.color,from:move.from,to:move.to,fen:move.after,quality:'best',accuracy:100,whiteChance:50,uci:'',best:'',ply};
+});
+assert.ok(markBookMoves(openingMoves,initial,book).every(move=>move.quality==='book'));
 const {spawn} = require('node:child_process');
 const engine = spawn(process.execPath,['public/stockfish/stockfish-19-single.js']);
 const collector = new MultiPvCollector();

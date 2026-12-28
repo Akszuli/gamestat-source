@@ -522,3 +522,13 @@ body[data-game="tft"]{--accent:#c29aff;--accent-soft:rgba(194,154,255,.13)}
 .review-floating-close{position:fixed;top:14px;right:14px;z-index:2;background:#14181b}
 .review-overview{padding-top:24px}
 @media(max-width:1000px){.review-shell{padding-right:60px}}
+
+/* Review summary and engine status share the available width. */
+.review-overview{width:min(1160px,100%);margin:0 auto;grid-template-columns:minmax(0,1fr) minmax(220px,270px);align-items:start;justify-items:stretch;gap:24px;padding-top:24px}
+.review-paper{width:100%;min-width:0}
+.review-overview-action{justify-items:stretch;text-align:left;max-width:none;padding:18px;border:1px solid #30363c;border-radius:12px;background:#14181b}
+.review-overview-action .review-progress{width:100%}
+.review-overview-action .primary-btn{width:100%}
+.review-graph-empty{background:linear-gradient(to bottom,#e5e3db 49%,#bdbab1 50%,#e5e3db 51%)}
+@media(max-width:820px){.review-overview{grid-template-columns:1fr;gap:14px}.review-overview-action{width:100%}}
+@media(max-width:820px){.review-overview-action{grid-row:1}}

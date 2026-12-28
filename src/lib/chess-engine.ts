@@ -44,7 +44,7 @@ export function isSacrifice(beforeFen: string, afterFen: string, reply: string, 
   try {
     const before = new Chess(beforeFen);
     const after = new Chess(afterFen);
-    after.move({from:reply.slice(0,2),to:reply.slice(2,4),promotion:reply[4] || 'q'});
-    return balance(after,color) < balance(before,color);
+    const capture = after.move({from:reply.slice(0,2),to:reply.slice(2,4),promotion:reply[4] || 'q'});
+    return !!capture.captured && balance(after,color) < balance(before,color);
   } catch { return false; }
 }

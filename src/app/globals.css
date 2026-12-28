@@ -492,3 +492,23 @@ body[data-game="tft"]{--accent:#c29aff;--accent-soft:rgba(194,154,255,.13)}
  .review-category{gap:5px}
  .review-table-row>span,.review-table-head>span{font-size:12px}
 }
+
+/* Chess panel and review controls */
+.app-dashboard.chess-dashboard{border:0;border-radius:0;background:transparent;box-shadow:none;overflow:visible}
+.review-list-header{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:12px}
+.review-list-header h3{margin:0}
+.review-close{display:inline-flex;align-items:center;justify-content:center;flex:none;width:44px;height:44px;padding:0;line-height:1}
+.review-close svg{display:block}
+.review-playback{grid-template-columns:minmax(0,min(74vh,820px)) minmax(260px,540px);justify-content:center;gap:clamp(20px,4vw,70px)}
+.review-board-wrap{max-width:100%;margin:0}
+.review-sidebar{display:flex;flex-direction:column;height:min(74vh,820px);min-height:320px}
+.review-move-list{flex:1;min-height:0;max-height:none;overflow:auto;scrollbar-width:thin}
+.review-best{align-self:flex-start;margin:0 0 12px}
+.review-best:disabled,.review-navigation button:disabled,.review-move-row button:disabled{opacity:.55;cursor:default}
+@media(max-width:760px){
+ .review-playback{grid-template-columns:1fr}
+ .review-board-wrap{max-width:min(100%,65vh);margin:auto}
+ .review-sidebar{height:auto;min-height:0}
+ .review-move-list{max-height:32vh}
+ .review-list-header{flex-wrap:wrap}
+}

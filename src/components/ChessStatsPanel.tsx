@@ -6,16 +6,9 @@ import { createPortal } from 'react-dom';
 import { ArrowLeft, ArrowRight, BarChart3, X, RotateCcw } from 'lucide-react';
 import type { AccountRole } from './RoleBadge';
 import type { Language } from '../lib/i18n';
-import { classifyMove, moveAccuracy, qualities, resultPerformance, sideAccuracy, winChance, type Quality, type ReviewMove } from '../lib/chess-review';
+import { classifyMove, moveAccuracy, qualities, qualityPerformance, sideAccuracy, winChance, type Quality, type ReviewMove } from '../lib/chess-review';
+import { getReview, saveReview, savedReviews, type ChessGame as Game, type SavedReview } from '../lib/chess-review-cache';
 
-type Game = {
-  pgn: string;
-  timeControl: string;
-  date: number;
-  white: { name: string; rating: number };
-  black: { name: string; rating: number };
-  result: string;
-};
 
 const names: Record<Quality, [string,string]> = {
   brilliant: ['Genialny','Brilliant'],
@@ -36,7 +29,7 @@ function parseGames(text: string): Game[] {
       if (h.Variant && h.Variant !== 'Standard' && h.Variant !== 'Chess') return [];
       const date = Date.parse((h.UTCDate || h.Date || '').replaceAll('.','-') + 'T' + (h.UTCTime || '00:00:00') + 'Z');
       return [{
-        pgn, date: Number.isFinite(date) ? date : 0,
+        id: h.Link || pgn, pgn, date: Number.isFinite(date) ? date : 0,
         timeControl: h.TimeControl || '—',
         white: { name: h.White || 'White', rating: Number(h.WhiteElo) || 0 },
         black: { name: h.Black || 'Black', rating: Number(h.BlackElo) || 0 },
@@ -78,8 +71,20 @@ export default function ChessStatsPanel({ language }: { language: Language; role
   const [moves,setMoves] = useState<ReviewMove[]>([]);
   const [initialFen,setInitialFen] = useState(new Chess().fen());
   const [index,setIndex] = useState(-1);
+  const [preview,setPreview] = useState(false);
+  const [viewer,setViewer] = useState('');
+  const [historyOpen,setHistoryOpen] = useState(false);
+  const [saved,setSaved] = useState<SavedReview[]>([]);
+  const [cacheWarning,setCacheWarning] = useState(false);
+  useEffect(() => { void savedReviews().then(setSaved); }, []);
   const workerRef = useRef<Worker|null>(null);
   const runRef = useRef(0);
+  const moveListRef = useRef<HTMLDivElement|null>(null);
+  useEffect(() => {
+    const list = moveListRef.current;
+    const active = list?.querySelector<HTMLElement>(".active");
+    if (list && active) list.scrollTop += active.getBoundingClientRect().top - list.getBoundingClientRect().top - list.clientHeight / 2 + active.clientHeight / 2;
+  }, [index,started]);
 
   const close = () => {
     runRef.current++;
@@ -95,14 +100,15 @@ export default function ChessStatsPanel({ language }: { language: Language; role
     const onKey = (event: KeyboardEvent) => {
       if (event.key === 'Escape') {
         runRef.current++; workerRef.current?.terminate(); workerRef.current = null;
-        setAnalyzing(false); setOpen(false); setStarted(false); setError('');
+        setAnalyzing(false); setOpen(false); setStarted(false); setPreview(false); setError('');
       }
-      if (started && event.key === 'ArrowRight') setIndex(i => Math.min(moves.length-1,i+1));
-      if (started && event.key === 'ArrowLeft') setIndex(i => Math.max(-1,i-1));
+      if (started && preview && event.key === 'ArrowLeft') { setPreview(false); setIndex(i => Math.max(-1,i-1)); return; }
+      if (started && !preview && event.key === 'ArrowRight') setIndex(i => Math.min(moves.length-1,i+1));
+      if (started && !preview && event.key === 'ArrowLeft') setIndex(i => Math.max(-1,i-1));
     };
     window.addEventListener('keydown',onKey);
     return () => { document.body.style.overflow = previous; window.removeEventListener('keydown',onKey); };
-  },[open,started,moves.length]);
+  },[open,started,preview,moves.length]);
 
   async function loadGames(event: React.FormEvent) {
     event.preventDefault();
@@ -110,7 +116,7 @@ export default function ChessStatsPanel({ language }: { language: Language; role
     if (!/^[a-z0-9_-]{2,30}$/.test(clean)) {
       setError(pl ? 'Wpisz poprawny nick Chess.com.' : 'Enter a valid Chess.com username.'); return;
     }
-    setBusy(true); setError(''); setSelected(null); setGames([]);
+    setBusy(true); setError(''); setSelected(null); setGames([]); setHistoryOpen(false);
     try {
       const response = await fetch('https://api.chess.com/pub/player/' + encodeURIComponent(clean) + '/games/archives');
       if (!response.ok) throw new Error('archive');
@@ -128,11 +134,14 @@ export default function ChessStatsPanel({ language }: { language: Language; role
     finally { setBusy(false); }
   }
 
-  async function analyze(game: Game) {
+  async function analyze(game: Game, player: string) {
     const run = ++runRef.current;
-    setAnalyzing(true); setProgress(0); setMoves([]); setError(''); setIndex(-1);
+    setAnalyzing(true); setProgress(0); setMoves([]); setError(''); setIndex(-1); setPreview(false); setCacheWarning(false);
     let worker: Worker|null = null;
     try {
+      const cached = await getReview(game.id);
+      if (run !== runRef.current) return;
+      if (cached) { setInitialFen(cached.initialFen); setMoves(cached.moves); setProgress(100); return; }
       const gameChess = new Chess();
       gameChess.loadPgn(game.pgn);
       const history = gameChess.history({ verbose: true });
@@ -191,7 +200,7 @@ export default function ChessStatsPanel({ language }: { language: Language; role
           } catch { /* The engine reply may be a terminal position. */ }
         }
         scored.push({
-          san: move.san, uci, color: move.color, from: move.from, to: move.to, fen: move.after,
+          san: move.san, uci, best: before.best, color: move.color, from: move.from, to: move.to, fen: move.after,
           quality,
           accuracy: moveAccuracy(beforePlayer,afterPlayer),
           whiteChance: winChance(afterWhite)
@@ -199,7 +208,11 @@ export default function ChessStatsPanel({ language }: { language: Language; role
         before = after;
         setProgress(Math.round(scored.length / history.length * 100));
       }
-      if (run === runRef.current) setMoves(scored);
+      if (run === runRef.current) {
+        setMoves(scored);
+        const persisted = await saveReview({id:game.id,game,viewer:player,moves:scored,initialFen:firstFen});
+        if (run === runRef.current) { setCacheWarning(!persisted); setSaved(await savedReviews()); }
+      }
     } catch {
       if (run === runRef.current) setError(pl ? 'Nie udało się ukończyć analizy. Spróbuj ponownie.' : 'Analysis could not be completed. Please try again.');
     } finally {
@@ -211,10 +224,23 @@ export default function ChessStatsPanel({ language }: { language: Language; role
 
   const whiteAccuracy = useMemo(() => sideAccuracy(moves,'w'),[moves]);
   const blackAccuracy = useMemo(() => sideAccuracy(moves,'b'),[moves]);
-  const board = useMemo(() => new Chess(index < 0 ? initialFen : moves[index]?.fen || initialFen).board(),[index,initialFen,moves]);
+  const flipped = !!selected && selected.black.name.toLowerCase() === viewer.toLowerCase();
+  const alternative = useMemo(() => {
+    if (!preview || index < 0 || !moves[index]) return null;
+    try {
+      const chess = new Chess(index === 0 ? initialFen : moves[index-1].fen);
+      const best = moves[index].best;
+      const move = chess.move({from:best.slice(0,2),to:best.slice(2,4),promotion:best[4] || 'q'});
+      return {fen:chess.fen(),san:move.san,from:move.from,to:move.to};
+    } catch { return null; }
+  },[preview,index,initialFen,moves]);
+  const board = useMemo(() => {
+    const squares = new Chess(alternative?.fen || (index < 0 ? initialFen : moves[index]?.fen || initialFen)).board();
+    return flipped ? squares.slice().reverse().map(row => row.slice().reverse()) : squares;
+  },[index,initialFen,moves,flipped,alternative]);
   const fullMoves = Math.ceil(moves.length / 2);
-  const openReview = (game: Game) => {
-    setSelected(game); setOpen(true); setStarted(false); void analyze(game);
+  const openReview = (game: Game, player = username.trim()) => {
+    setSelected(game); setViewer(player); setOpen(true); setStarted(false); void analyze(game,player);
   };
   const ratingText = (value: number|null) => value === null ? '—' : value + ' Elo';
   const dateText = (date: number) => date ? new Date(date).toLocaleDateString(pl ? 'pl-PL' : 'en-US') : '—';
@@ -230,9 +256,15 @@ export default function ChessStatsPanel({ language }: { language: Language; role
     </form>
     {error && !open && <p className="chess-error" role="alert">{error}</p>}
     <section className="chess-games">
-      <h3>{pl ? 'Ostatnie partie' : 'Recent games'}</h3>
-      {!games.length && <p className="chess-muted">{pl ? 'Wpisz nick, aby znaleźć partie.' : 'Enter a username to find games.'}</p>}
-      {games.map((game,i) => <div className="review-game-row" key={game.date+'-'+i}>
+      <div className="review-list-header"><h3>{historyOpen ? (pl?'Analizowane partie':'Analyzed games') : (pl?'Ostatnie partie':'Recent games')}</h3>
+        <button className="outline-btn" onClick={()=>setHistoryOpen(v=>!v)}>{historyOpen ? (pl?'Ostatnie partie':'Recent games') : (pl?'Analizowane partie':'Analyzed games')}</button></div>
+      {historyOpen && !saved.length && <p className="chess-muted">{pl?'Nie masz jeszcze zapisanych analiz.':'No saved reviews yet.'}</p>}
+      {historyOpen && saved.map(entry=><div className="review-game-row" key={entry.id}>
+        <div><strong>{entry.game.white.name}</strong> <i>vs</i> <strong>{entry.game.black.name}</strong><small>{dateText(entry.game.date)}</small></div>
+        <button className="outline-btn" onClick={()=>openReview(entry.game,entry.viewer)}><BarChart3 size={16}/>{pl?'Otwórz analizę':'Open review'}</button>
+      </div>)}
+      {!historyOpen && !games.length && <p className="chess-muted">{pl ? 'Wpisz nick, aby znaleźć partie.' : 'Enter a username to find games.'}</p>}
+      {!historyOpen && games.map((game,i) => <div className="review-game-row" key={game.date+'-'+i}>
         <div><strong>{game.white.name}</strong> <span>{game.white.rating || '—'}</span> <i>vs</i> <strong>{game.black.name}</strong> <span>{game.black.rating || '—'}</span>
           <small>{dateText(game.date)} · {game.timeControl}</small></div>
         <b>{game.result === '1-0' ? '1–0' : game.result === '0-1' ? '0–1' : '½–½'}</b>
@@ -259,40 +291,42 @@ export default function ChessStatsPanel({ language }: { language: Language; role
                 <b>{moves.filter(m => m.color==='b' && m.quality===q).length}</b>
               </div>)}
               <div className="review-table-row review-result"><span>{pl?'Ruchy graczy':'Moves played'}</span><b>{moves.filter(m=>m.color==='w').length}</b><b>{moves.filter(m=>m.color==='b').length}</b></div>
-              <div className="review-table-row"><span>{pl?'Ranking wynikowy':'Result rating'}</span>
-                <b>{ratingText(resultPerformance(selected.black.rating,selected.result==='1-0'?1:selected.result==='0-1'?0:0.5))}</b>
-                <b>{ratingText(resultPerformance(selected.white.rating,selected.result==='0-1'?1:selected.result==='1-0'?0:0.5))}</b></div>
+              <div className="review-table-row"><span>{pl?'Szacowany ranking':'Estimated rating'}</span>
+                <b>{ratingText(qualityPerformance(moves,'w'))}</b>
+                <b>{ratingText(qualityPerformance(moves,'b'))}</b></div>
             </div>
           </div>
           <div className="review-overview-action">
             {analyzing && <div className="review-progress"><span>{pl?'Analizuję partię':'Analyzing game'} · {progress}%</span><progress max={100} value={progress}/></div>}
-            {error && <div className="chess-error" role="alert">{error} <button className="outline-btn" onClick={() => void analyze(selected)}><RotateCcw size={15}/>{pl?'Ponów':'Retry'}</button></div>}
+            {cacheWarning && <p className="chess-error">{pl?'Nie udało się zapisać analizy na tym urządzeniu.':'Could not save this review on this device.'}</p>}
+            {error && <div className="chess-error" role="alert">{error} <button className="outline-btn" onClick={() => void analyze(selected,viewer)}><RotateCcw size={15}/>{pl?'Ponów':'Retry'}</button></div>}
             <button className="primary-btn" disabled={analyzing || !moves.length} onClick={() => {setStarted(true);setIndex(-1);}}>{pl?'Rozpocznij analizę':'Start review'}</button>
-            <small>{pl?'Ranking wynikowy opiera się na wyniku i rankingu rywala. Jedna partia daje orientacyjny wynik.':'Result rating uses the game result and opponent rating. A single game is only an estimate.'}</small>
+            <small>{pl?'Ranking jest przybliżeniem na podstawie jakości ruchów. Nie uwzględnia rankingu graczy ani wyniku partii.':'Estimated from move quality. Player ratings and the game result are excluded.'}</small>
           </div>
         </main> : <main className="review-playback">
           <div className="review-board-wrap">
             <div className="chess-board review-board" aria-label={pl?'Szachownica':'Chessboard'}>
               {board.flatMap((row,r) => row.map((piece,c) => {
-                const square = 'abcdefgh'[c] + (8-r);
-                const last = index >= 0 ? moves[index] : null;
+                const square = flipped ? 'hgfedcba'[c] + (r+1) : 'abcdefgh'[c] + (8-r);
+                const last = alternative || (index >= 0 ? moves[index] : null);
                 return <div key={square} title={square} className={'chess-square '+((r+c)%2?'dark':'light')+(last&&(last.from===square||last.to===square)?' last':'')}>
                   {piece && <img className="chess-piece-image" src={'/chess-pieces/'+piece.color+piece.type.toUpperCase()+'.png'} alt="" draggable={false}/>}
-                  {last?.to===square && <span className="review-board-badge"><QualityIcon quality={last.quality}/></span>}
+                  {!alternative && index >= 0 && last?.to===square && <span className="review-board-badge"><QualityIcon quality={moves[index].quality}/></span>}
                 </div>;
               }))}
             </div>
             <div className="review-navigation">
-              <button className="outline-btn" disabled={index<0} onClick={()=>setIndex(i=>Math.max(-1,i-1))} aria-label={pl?'Poprzedni ruch':'Previous move'}><ArrowLeft size={20}/></button>
-              <strong>{index<0?(pl?'Pozycja startowa':'Starting position'):Math.floor(index/2)+1+(index%2?'… ':'. ')+moves[index]?.san}</strong>
-              <button className="outline-btn" disabled={index>=moves.length-1} onClick={()=>setIndex(i=>Math.min(moves.length-1,i+1))} aria-label={pl?'Następny ruch':'Next move'}><ArrowRight size={20}/></button>
+              <button className="outline-btn" disabled={index<0} onClick={()=>{setPreview(false);setIndex(i=>Math.max(-1,i-1));}} aria-label={pl?'Poprzedni ruch':'Previous move'}><ArrowLeft size={20}/></button>
+              <strong>{alternative ? (pl?'Najlepszy ruch · ':'Best move · ')+alternative.san : index<0?(pl?'Pozycja startowa':'Starting position'):Math.floor(index/2)+1+(index%2?'… ':'. ')+moves[index]?.san}</strong>
+              <button className="outline-btn" disabled={preview || index>=moves.length-1} onClick={()=>setIndex(i=>Math.min(moves.length-1,i+1))} aria-label={pl?'Następny ruch':'Next move'}><ArrowRight size={20}/></button>
             </div>
           </div>
           <aside className="review-sidebar">
             <h3>{pl?'Ruchy partii':'Game moves'}</h3>
-            <div className="review-current">{index>=0 ? <><QualityIcon quality={moves[index].quality}/><div><strong>{names[moves[index].quality][pl?0:1]}</strong><small>{moves[index].san}</small></div></> : <span>{pl?'Przejdź do pierwszego ruchu.':'Go to the first move.'}</span>}</div>
-            <div className="review-move-list">{Array.from({length:fullMoves},(_,n) => <div className="review-move-row" key={n}>
-              <span>{n+1}.</span>{[n*2,n*2+1].map(i => moves[i] ? <button className={index===i?'active':''} key={i} onClick={()=>setIndex(i)}><QualityIcon quality={moves[i].quality}/>{moves[i].san}</button> : <span key={i}>—</span>)}
+            <div className="review-current">{index>=0 ? <><QualityIcon quality={moves[index].quality}/><div><strong>{alternative ? (pl?"Najlepszy ruch":"Best move") : names[moves[index].quality][pl?0:1]}</strong><small>{alternative?.san || moves[index].san}</small></div></> : <span>{pl?'Przejdź do pierwszego ruchu.':'Go to the first move.'}</span>}</div>
+            {index >= 0 && <button className="outline-btn review-best" disabled={preview || !moves[index].best || moves[index].best===moves[index].uci} onClick={()=>setPreview(true)}>{preview ? (pl?'Najlepszy ruch pokazany':'Showing best move') : moves[index].best===moves[index].uci ? (pl?'Zagrano najlepszy ruch':'Best move played') : (pl?'Pokaż najlepszy':'Show best move')}</button>}
+            <div className="review-move-list" ref={moveListRef}>{Array.from({length:fullMoves},(_,n) => <div className="review-move-row" key={n}>
+              <span>{n+1}.</span>{[n*2,n*2+1].map(i => moves[i] ? <button className={index===i?'active':''} key={i} disabled={preview} onClick={()=>setIndex(i)}><QualityIcon quality={moves[i].quality}/>{moves[i].san}</button> : <span key={i}>—</span>)}
             </div>)}</div>
           </aside>
         </main>}

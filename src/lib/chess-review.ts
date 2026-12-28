@@ -5,6 +5,7 @@ export type Quality = typeof qualities[number];
 export type ReviewMove = {
   san: string;
   uci: string;
+  best: string;
   color: Color;
   quality: Quality;
   accuracy: number;
@@ -42,10 +43,17 @@ export function sideAccuracy(moves: ReviewMove[], color: Color): number | null {
   return Math.round((mean + harmonic) / 2 * 10) / 10;
 }
 
-// A single game cannot establish a player's rating. This is the conventional
-// result-based performance estimate against the opponent's published rating.
-export function resultPerformance(opponentRating: number, score: number): number | null {
-  if (!Number.isFinite(opponentRating) || opponentRating <= 0) return null;
-  const boundedScore = Math.max(0.1, Math.min(0.9, score));
-  return Math.max(100, Math.min(2900, Math.round(opponentRating + 400 * Math.log10(boundedScore / (1 - boundedScore)))));
+// An estimate of the quality of this game's moves, independent of player rating and result.
+export function qualityPerformance(moves: ReviewMove[], color: Color): number | null {
+  const side = moves.filter(move => move.color === color);
+  const accuracy = sideAccuracy(moves,color);
+  if (!side.length || accuracy === null) return null;
+  const weights: Record<Quality,number> = {
+    brilliant:100, best:100, excellent:94, good:80, inaccuracy:55, mistake:25, blunder:0
+  };
+  const quality = side.reduce((sum,move) => sum + weights[move.quality],0) / side.length;
+  const combined = accuracy * 0.65 + quality * 0.35;
+  const confidence = Math.min(1, side.length / 25);
+  const adjusted = combined * confidence + 65 * (1 - confidence);
+  return Math.max(100,Math.min(2900,Math.round(100 + 2800 * Math.pow(adjusted / 100, 2.2))));
 }

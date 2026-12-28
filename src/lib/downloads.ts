@@ -1,6 +1,6 @@
 import { supabase } from './supabase';
-export const installerVersion='1.0.23';
-export const installerUrl='https://github.com/Akszuli/gamestat-source/releases/download/v1.0.23/gamestats-setup-1.0.23.exe';
+export const installerVersion='1.0.24';
+export const installerUrl='https://github.com/Akszuli/gamestat-source/releases/download/v1.0.24/gamestats-setup-1.0.24.exe';
 // These are download starts, not confirmations that the installer finished.
 export async function startInstallerDownload(signedIn:boolean) {
   if(signedIn&&supabase){

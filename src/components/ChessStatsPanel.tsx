@@ -3,7 +3,7 @@
 import { Chess, type Color } from 'chess.js';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
-import { ArrowLeft, ArrowRight, BarChart3, X, RotateCcw } from 'lucide-react';
+import { ArrowLeft, ArrowRight, BarChart3, X, RotateCcw, SlidersHorizontal, Crown } from 'lucide-react';
 import type { AccountRole } from './RoleBadge';
 import type { Language } from '../lib/i18n';
 import { classifyMove, moveAccuracy, qualities, qualityPerformance, sideAccuracy, winChance, winDiff, type Quality, type ReviewMove } from '../lib/chess-review';
@@ -12,6 +12,7 @@ import { analyzePositions } from '../lib/chess-worker';
 import { getReview, saveReview, savedReviews, type ChessGame as Game, type SavedReview } from '../lib/chess-review-cache';
 import { loadOpeningBook, markBookMoves } from '../lib/chess-openings';
 import { REVIEW_VERSION } from '../lib/chess-review-cache';
+import { chessOpponent, emptyChessFilters, matchesChessFilters, periodStart, type ChessFilters, type ChessPeriod } from '../lib/chess-filters';
 
 
 const names: Record<Quality, [string,string]> = {
@@ -29,9 +30,9 @@ const names: Record<Quality, [string,string]> = {
 function parseGames(text: string): Game[] {
   return text.split(/(?=\[Event\s)/g).filter(pgn => /^\[Event\s/m.test(pgn)).flatMap(pgn => {
     try {
-      const chess = new Chess();
-      chess.loadPgn(pgn);
-      const h = chess.getHeaders();
+      // Read headers for the list; validate and replay moves only when opening a review.
+      const h: Record<string,string> = {};
+      for (const match of pgn.matchAll(/^\[(\w+)\s+"((?:\\.|[^"\\])*)"\]\s*$/gm)) h[match[1]] = match[2].replace(/\\(["\\])/g,'$1');
       if (h.Variant && h.Variant !== 'Standard' && h.Variant !== 'Chess') return [];
       const date = Date.parse((h.UTCDate || h.Date || '').replaceAll('.','-') + 'T' + (h.UTCTime || '00:00:00') + 'Z');
       return [{
@@ -63,9 +64,11 @@ function EvaluationGraph({ moves }: { moves: ReviewMove[] }) {
   </div>;
 }
 
-export default function ChessStatsPanel({ language }: { language: Language; role: AccountRole }) {
+export default function ChessStatsPanel({ language, role }: { language: Language; role: AccountRole }) {
   const pl = language === 'pl';
+  const premiumFilters = role !== 'player';
   const [username,setUsername] = useState('');
+  const [loadedUsername,setLoadedUsername] = useState('');
   const [games,setGames] = useState<Game[]>([]);
   const [selected,setSelected] = useState<Game|null>(null);
   const [busy,setBusy] = useState(false);
@@ -81,6 +84,13 @@ export default function ChessStatsPanel({ language }: { language: Language; role
   const [preview,setPreview] = useState(false);
   const [viewer,setViewer] = useState('');
   const [historyOpen,setHistoryOpen] = useState(false);
+  const [draft,setDraft] = useState<ChessFilters>({...emptyChessFilters});
+  const [filters,setFilters] = useState<ChessFilters>({...emptyChessFilters});
+  const [archives,setArchives] = useState<string[]>([]);
+  const [archiveIndex,setArchiveIndex] = useState(0);
+  const [filterError,setFilterError] = useState('');
+  const [filterOpen,setFilterOpen] = useState(false);
+  const archiveCache = useRef(new Map<string,Game[]>());
   const [saved,setSaved] = useState<SavedReview[]>([]);
   const [cacheWarning,setCacheWarning] = useState(false);
   useEffect(() => { void savedReviews().then(setSaved); }, []);
@@ -116,6 +126,16 @@ export default function ChessStatsPanel({ language }: { language: Language; role
     return () => { document.body.style.overflow = previous; window.removeEventListener('keydown',onKey); };
   },[open,started,preview,moves.length]);
 
+  async function readArchive(url: string): Promise<Game[]> {
+    const cached = archiveCache.current.get(url);
+    if (cached) return cached;
+    const response = await fetch(url + '/pgn');
+    if (!response.ok) throw new Error('archive');
+    const rows = parseGames(await response.text());
+    archiveCache.current.set(url,rows);
+    return rows;
+  }
+
   async function loadGames(event: React.FormEvent) {
     event.preventDefault();
     const clean = username.trim().toLowerCase();
@@ -123,20 +143,70 @@ export default function ChessStatsPanel({ language }: { language: Language; role
       setError(pl ? 'Wpisz poprawny nick Chess.com.' : 'Enter a valid Chess.com username.'); return;
     }
     setBusy(true); setError(''); setSelected(null); setGames([]); setHistoryOpen(false);
+    setFilters({...emptyChessFilters}); setDraft({...emptyChessFilters}); setFilterError(''); setArchives([]); setArchiveIndex(0);
+    archiveCache.current.clear();
     try {
       const response = await fetch('https://api.chess.com/pub/player/' + encodeURIComponent(clean) + '/games/archives');
       if (!response.ok) throw new Error('archive');
       const archive = await response.json() as { archives: string[] };
-      const found: Game[] = [];
-      for (const url of (archive.archives || []).slice(-3).reverse()) {
-        const response = await fetch(url + '/pgn');
-        if (response.ok) found.push(...parseGames(await response.text()));
-        if (found.length >= 60) break;
-      }
+      const urls = (archive.archives || []).slice().reverse();
+      setArchives(urls);
+      const found: Game[] = urls.length ? await readArchive(urls[0]) : [];
+      setArchiveIndex(urls.length ? 1 : 0);
       found.sort((a,b) => b.date-a.date);
-      setGames(found.slice(0,60));
+      setGames(found);
+      setLoadedUsername(clean);
       if (!found.length) setError(pl ? 'Brak dostępnych partii standardowych.' : 'No standard games found.');
     } catch { setError(pl ? 'Nie udało się pobrać partii. Sprawdź nick i spróbuj ponownie.' : 'Could not load games. Check the username and try again.'); }
+    finally { setBusy(false); }
+  }
+
+  async function applyFilters(event: React.FormEvent) {
+    event.preventDefault();
+    const next = {...draft, opponent:draft.opponent.trim(), ...(premiumFilters ? {} : {min:'',max:'',brilliant:false})};
+    if ([next.min,next.max].some(v=>v!=='' && (!Number.isFinite(Number(v)) || Number(v)<0 || Number(v)>100)) ||
+      (next.min!=='' && next.max!=='' && Number(next.min)>Number(next.max))) {
+      setFilterError(pl?'Podaj zakres dokładności od 0 do 100%.':'Enter a valid accuracy range from 0 to 100%.'); return;
+    }
+    setFilterError('');
+    if (historyOpen || !archives.length) { setFilters(next); return; }
+    await refreshGames(next);
+  }
+
+  async function refreshGames(next: ChessFilters) {
+    if (next.min !== '' || next.max !== '' || next.brilliant) {
+      setGames(saved.filter(row=>row.viewer.toLowerCase()===loadedUsername).map(row=>row.game));
+      setArchiveIndex(archives.length); setFilters(next); return;
+    }
+    setBusy(true); setError('');
+    try {
+      const start = periodStart(next.period);
+      const relevant = archives.filter(url => {
+        const match = url.match(/\/(\d{4})\/(\d{2})\/?$/);
+        return !start || !match || new Date(Number(match[1]),Number(match[2]),1).getTime() > start;
+      });
+      const scanAll = next.period !== 'all' || !!next.opponent || !!next.min || !!next.max || next.brilliant;
+      const urls = scanAll ? relevant : relevant.slice(0,1);
+      const found: Game[] = [];
+      for (const url of urls) found.push(...await readArchive(url));
+      setGames(found.sort((a,b)=>b.date-a.date)); setArchiveIndex(scanAll ? archives.length : urls.length);
+      setFilters(next);
+    } catch { setError(pl?'Nie udało się pobrać wszystkich partii. Spróbuj ponownie.':'Could not load all games. Please try again.'); }
+    finally { setBusy(false); }
+  }
+
+  function toggleHistory() {
+    if (historyOpen && archives.length) void refreshGames(filters);
+    setHistoryOpen(!historyOpen);
+  }
+
+  async function loadMore() {
+    if (!archives[archiveIndex] || busy) return;
+    setBusy(true); setError('');
+    try {
+      const rows = await readArchive(archives[archiveIndex]);
+      setGames(previous=>[...previous,...rows].sort((a,b)=>b.date-a.date)); setArchiveIndex(i=>i+1);
+    } catch { setError(pl?'Nie udało się wczytać kolejnych partii.':'Could not load more games.'); }
     finally { setBusy(false); }
   }
 
@@ -242,11 +312,18 @@ export default function ChessStatsPanel({ language }: { language: Language; role
     return flipped ? squares.slice().reverse().map(row => row.slice().reverse()) : squares;
   },[index,initialFen,moves,flipped,alternative]);
   const fullMoves = Math.ceil(moves.length / 2);
-  const openReview = (game: Game, player = username.trim()) => {
+  const openReview = (game: Game, player = loadedUsername) => {
     setSelected(game); setViewer(player); setOpen(true); setStarted(false); void analyze(game,player);
   };
   const ratingText = (value: number|null) => value === null ? '—' : value + ' Elo';
   const dateText = (date: number) => date ? new Date(date).toLocaleDateString(pl ? 'pl-PL' : 'en-US') : '—';
+  const savedById = useMemo(() => new Map(saved.map(row=>[row.id,row])),[saved]);
+  const visibleGames = games.filter(game => {
+    const row = savedById.get(game.id);
+    return matchesChessFilters(game,loadedUsername,filters,row?.viewer.toLowerCase()===loadedUsername ? row : undefined);
+  });
+  const visibleSaved = saved.filter(row=>matchesChessFilters(row.game,row.viewer,filters,row));
+  const hasAdvanced = !!(filters.min || filters.max || filters.brilliant);
 
   return <section className="chess-panel">
     <header className="chess-head">
@@ -259,20 +336,46 @@ export default function ChessStatsPanel({ language }: { language: Language; role
     </form>
     {error && !open && <p className="chess-error" role="alert">{error}</p>}
     <section className="chess-games">
-      <div className="review-list-header"><h3>{historyOpen ? (pl?'Analizowane partie':'Analyzed games') : (pl?'Ostatnie partie':'Recent games')}</h3>
-        <button className="outline-btn" onClick={()=>setHistoryOpen(v=>!v)}>{historyOpen ? (pl?'Ostatnie partie':'Recent games') : (pl?'Analizowane partie':'Analyzed games')}</button></div>
-      {historyOpen && !saved.length && <p className="chess-muted">{pl?'Nie masz jeszcze zapisanych analiz.':'No saved reviews yet.'}</p>}
-      {historyOpen && saved.map(entry=><div className="review-game-row" key={entry.id}>
+      <div className="review-list-header"><h3>{historyOpen ? (pl?'Przenalizowane partie':'Analyzed games') : (pl?'Ostatnie partie':'Recent games')}</h3>
+        <div className="chess-list-actions"><button className="outline-btn" aria-expanded={filterOpen} onClick={()=>setFilterOpen(v=>!v)}><SlidersHorizontal size={16}/>{pl?'Filtry':'Filters'}</button>
+        <button className="outline-btn" disabled={busy} onClick={toggleHistory}>{historyOpen ? (pl?'Ostatnie partie':'Recent games') : (pl?'Przenalizowane partie':'Analyzed games')}</button></div></div>
+      {filterOpen && <form className="chess-filters" onSubmit={applyFilters}>
+        <div className="chess-filter-fields">
+          <label>{pl?'Okres':'Period'}<select value={draft.period} onChange={e=>setDraft({...draft,period:e.target.value as ChessPeriod})}>
+            {([['today','Dzisiaj','Today'],['week','Ten tydzień','This week'],['month','Ten miesiąc','This month'],['all','Ogółem','All time']] as const).map(([v,p,en])=><option key={v} value={v}>{pl?p:en}</option>)}
+          </select></label>
+          <label>{pl?'Nick przeciwnika':'Opponent username'}<input value={draft.opponent} maxLength={30} onChange={e=>setDraft({...draft,opponent:e.target.value})} placeholder={pl?'Dowolny':'Any'}/></label>
+        </div>
+        <div className="chess-premium-filters"><div className="chess-filter-caption"><Crown size={15}/><strong>Premium</strong></div>
+          <div className="chess-filter-fields">
+            <label>{pl?'Dokładność od (%)':'Accuracy from (%)'}<input type="number" min="0" max="100" step="0.1" disabled={!premiumFilters} value={draft.min} onChange={e=>setDraft({...draft,min:e.target.value})} placeholder="0"/></label>
+            <label>{pl?'Dokładność do (%)':'Accuracy to (%)'}<input type="number" min="0" max="100" step="0.1" disabled={!premiumFilters} value={draft.max} onChange={e=>setDraft({...draft,max:e.target.value})} placeholder="100"/></label>
+            <label className="chess-brilliant-filter" title={pl?'Tylko partie z ruchem genialnym':'Only games with a brilliant move'}>
+              <span><QualityIcon quality="brilliant"/><span className="sr-only">{pl?'Ruch genialny':'Brilliant move'}</span></span>
+              <input type="checkbox" disabled={!premiumFilters} checked={draft.brilliant} onChange={e=>setDraft({...draft,brilliant:e.target.checked})}/>
+            </label>
+          </div>
+          <small>{!premiumFilters ? (pl?'Dostępne dla Premium i ról administracyjnych.':'Available with Premium or a staff role.') : (pl?'Filtry dokładności i genialności obejmują zapisane analizy wybranego gracza.':'Accuracy and brilliant filters use the selected player’s saved reviews.')}</small>
+        </div>
+        {filterError && <p className="chess-error" role="alert">{filterError}</p>}
+        <div className="chess-list-actions"><button type="button" className="outline-btn" disabled={busy} onClick={()=>setDraft({...emptyChessFilters})}>{pl?'Wyczyść pola':'Clear fields'}</button>
+          <button className="primary-btn" disabled={busy}>{busy?(pl?'Wczytywanie…':'Loading…'):(pl?'Zastosuj filtry':'Apply filters')}</button></div>
+      </form>}
+      {hasAdvanced && <p className="chess-muted">{pl?'Wyniki obejmują partie z zapisaną analizą.':'Results include games with saved reviews.'}</p>}
+      {historyOpen && !visibleSaved.length && <p className="chess-muted">{pl?'Brak przenalizowanych partii pasujących do filtrów.':'No analyzed games match the filters.'}</p>}
+      {historyOpen && visibleSaved.map(entry=><div className="review-game-row" key={entry.id}>
         <div><strong>{entry.game.white.name}</strong> <i>vs</i> <strong>{entry.game.black.name}</strong><small>{dateText(entry.game.date)}</small></div>
         <button className="outline-btn" onClick={()=>openReview(entry.game,entry.viewer)}><BarChart3 size={16}/>{pl?'Otwórz analizę':'Open review'}</button>
       </div>)}
       {!historyOpen && !games.length && <p className="chess-muted">{pl ? 'Wpisz nick, aby znaleźć partie.' : 'Enter a username to find games.'}</p>}
-      {!historyOpen && games.map((game,i) => <div className="review-game-row" key={game.date+'-'+i}>
+      {!historyOpen && !!games.length && !visibleGames.length && <p className="chess-muted">{pl?'Brak partii pasujących do filtrów.':'No games match the filters.'}</p>}
+      {!historyOpen && visibleGames.map((game,i) => <div className="review-game-row" key={game.date+'-'+i}>
         <div><strong>{game.white.name}</strong> <span>{game.white.rating || '—'}</span> <i>vs</i> <strong>{game.black.name}</strong> <span>{game.black.rating || '—'}</span>
           <small>{dateText(game.date)} · {game.timeControl}</small></div>
         <b>{game.result === '1-0' ? '1–0' : game.result === '0-1' ? '0–1' : '½–½'}</b>
         <button className="outline-btn" onClick={() => openReview(game)}><BarChart3 size={16}/>{pl?'Analiza':'Review'}</button>
       </div>)}
+      {!historyOpen && archiveIndex < archives.length && <button className="outline-btn chess-load-more" disabled={busy} onClick={()=>void loadMore()}>{busy?(pl?'Wczytywanie…':'Loading…'):(pl?'Wczytaj więcej':'Load more')}</button>}
     </section>
     {open && selected && createPortal(<div className="review-overlay" role="dialog" aria-modal="true" aria-label={pl?'Przegląd partii':'Game review'}>
       <div className="review-shell">

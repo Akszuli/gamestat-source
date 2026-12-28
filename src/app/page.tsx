@@ -25,19 +25,29 @@ import { startInstallerDownload } from '../lib/downloads';
 type GameId = 'cs' | 'lol' | 'val' | 'cr' | 'tft' | 'chess';
 const games: { id: GameId; name: string; short: string; symbol: string; premium?: boolean }[] = [
   { id: 'cs', name: 'Counter-Strike 2', short: 'Counter-Strike 2', symbol: 'CS' },
+  { id: 'chess', name: 'Chess.com', short: 'Chess.com', symbol: '♟' },
   { id: 'lol', name: 'League of Legends', short: 'League of Legends', symbol: 'L' },
   { id: 'val', name: 'Valorant', short: 'Valorant', symbol: 'V' },
   { id: 'cr', name: 'Clash Royale', short: 'Clash Royale', symbol: 'CR' },
   { id: 'tft', name: 'Teamfight Tactics', short: 'Teamfight Tactics', symbol: 'TFT', premium: true },
-  { id: 'chess', name: 'Chess.com', short: 'Chess.com', symbol: '♟' },
 ];
 const featureGames = [
   { id: 'cs', title: 'Counter-Strike 2', code: 'CS2' },
+  { id: 'chess', title: 'Chess.com', code: 'CHESS' },
   { id: 'lol', title: 'League of Legends', code: 'LOL' },
   { id: 'val', title: 'Valorant', code: 'VAL' },
   { id: 'cr', title: 'Clash Royale', code: 'CR' },
-  { id: 'chess', title: 'Chess.com', code: 'CHESS' },
 ] as const;
+const chessDescription: Record<Language,string> = {
+  pl:'Odkryj, jak grałeś ruch po ruchu. Porównaj dokładność obu stron, zobacz błędy i ruchy genialne oraz wróć do zapisanych analiz.',
+  en:'Explore your games move by move. Compare both players’ accuracy, spot mistakes and brilliant moves, and revisit saved reviews.',
+  de:'Analysiere jede Partie Zug für Zug. Vergleiche die Genauigkeit, erkenne Fehler und brillante Züge und öffne gespeicherte Analysen.',
+  fr:'Explorez vos parties coup par coup. Comparez la précision, repérez les erreurs et les coups brillants et retrouvez vos analyses.',
+  es:'Explora tus partidas jugada a jugada. Compara la precisión, descubre errores y jugadas brillantes y vuelve a tus análisis.',
+  it:'Esplora le partite mossa per mossa. Confronta la precisione, scopri errori e mosse brillanti e ritrova le analisi salvate.',
+  ru:'Разбирайте партии ход за ходом. Сравнивайте точность, находите ошибки и блестящие ходы и возвращайтесь к сохранённым разборам.'
+};
+const descriptionIndex: Partial<Record<GameId,number>> = {cs:0,lol:1,val:2,cr:3};
 export default function Home() {
   const [game, setGame] = useState<GameId>('cs');
   const [toast, setToast] = useState('');
@@ -220,11 +230,11 @@ export default function Home() {
   const featureSection=<section className="features shell module-section" id="funkcje">
     <div className="section-head"><div><h2>{h('featuresTitle')}</h2></div><p>{h('featuresHint')}</p></div>
     <div className="module-grid" aria-label={h('featuresTitle')}>
-      {featureGames.map((module,index)=><button type="button" key={module.id}
+      {featureGames.map((module)=><button type="button" key={module.id}
         className={`module-card ${game===module.id?'selected':''}`} aria-pressed={game===module.id}
         onClick={()=>{chooseGame(module.id);document.getElementById('podglad')?.scrollIntoView({behavior:window.matchMedia('(prefers-reduced-motion: reduce)').matches?'instant':'smooth'});}}>
         <span className="module-heading"><span className="module-code"><GameMark game={module.id}/></span><strong>{module.title}</strong></span>
-        <span className="module-tags">{moduleCopy[language].descriptions[index]}</span>
+        <span className="module-tags">{module.id==='chess' ? chessDescription[language] : moduleCopy[language].descriptions[descriptionIndex[module.id]!]}</span>
       </button>)}
     </div>
   </section>;
@@ -250,7 +260,7 @@ export default function Home() {
       <div className="demo-head"><div><h2>{moduleCopy[language].title}</h2></div><p>{h('panelHint')}</p></div>
       <div className="dashboard">
         <div className="game-tabs" role="tablist" aria-label={h('chooseGame')}>{games.map(g=><button key={g.id} role="tab" aria-selected={game===g.id} className={`game-tab ${game===g.id?'active':''}`} onClick={()=>chooseGame(g.id)}><span className="game-icon"><GameMark game={g.id}/></span><span className="tab-long">{g.name}</span>{g.premium&&<><span className="premium-tag">PREMIUM</span><LockKeyhole size={11}/></>}</button>)}</div>
-        {game==='chess' ? <ChessStatsPanel language={language} role="player"/> : game==='tft' ? <div className="premium-screen"><div className="crown"><Crown size={20}/></div><h3>{h('tftTitle')}</h3><p>{h('tftBody')}</p><button className="primary-btn" onClick={buyPremium}>{h('tftButton')}</button></div> : <DisconnectedGamePanel game={game} onConnect={()=>connectGame(game)} language={language} staticPreview/>}
+        {game==='chess' ? <ChessStatsPanel language={language} role={premiumActive?'premium':'player'}/> : game==='tft' ? <div className="premium-screen"><div className="crown"><Crown size={20}/></div><h3>{h('tftTitle')}</h3><p>{h('tftBody')}</p><button className="primary-btn" onClick={buyPremium}>{h('tftButton')}</button></div> : <DisconnectedGamePanel game={game} onConnect={()=>connectGame(game)} language={language} staticPreview/>}
       </div>
     </section>
     <section className="pricing shell" id="plany"><div className="section-head"><div><h2>{h('plansTitle')}</h2></div><p>{h('plansHint')}</p></div><div className="plans">

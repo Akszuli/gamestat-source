@@ -8,6 +8,16 @@ require.extensions['.ts'] = (module, filename) => {
   module._compile(source,filename);
 };
 const review = require('../src/lib/chess-review.ts');
+const filters = require('../src/lib/chess-filters.ts');
+const filterGame = {date:new Date(2026,11,28,12).getTime(),white:{name:'Alice'},black:{name:'Bob'}};
+const filterReview = {moves:[{color:'b',quality:'brilliant',accuracy:95,ply:6},{color:'w',quality:'best',accuracy:70,ply:7}]};
+const filterNow = new Date(2026,11,28,15);
+assert.equal(filters.chessOpponent(filterGame,'BOB'),'Alice');
+assert.equal(filters.matchesChessFilters(filterGame,'Bob',{period:'today',opponent:'ali',min:'90',max:'100',brilliant:true},filterReview,filterNow),true);
+assert.equal(filters.matchesChessFilters(filterGame,'Alice',{period:'week',opponent:'bob',min:'90',max:'',brilliant:true},filterReview,filterNow),false);
+assert.equal(filters.matchesChessFilters(filterGame,'Bob',{period:'month',opponent:'',min:'',max:'80',brilliant:false},filterReview,filterNow),false);
+assert.equal(filters.matchesChessFilters(filterGame,'Bob',{period:'all',opponent:'',min:'',max:'',brilliant:true},undefined,filterNow),false);
+assert.equal(filters.matchesChessFilters(filterGame,'Bob',{period:'today',opponent:'',min:'',max:'',brilliant:false},undefined,new Date(2026,11,29)),false);
 const {MultiPvCollector,isSacrifice} = require('../src/lib/chess-engine.ts');
 const {Chess} = require('chess.js');
 assert.equal(review.normalizeScore({type:'mate',value:3}),9700);

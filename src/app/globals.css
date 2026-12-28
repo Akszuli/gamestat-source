@@ -627,7 +627,9 @@ body[data-game="tft"]{--accent:#c29aff;--accent-soft:rgba(194,154,255,.13)}
 .review-board-stage{grid-column:2;grid-row:1;min-width:0}
 .review-board{width:100%;height:auto}
 .review-navigation{grid-column:2;grid-row:2;margin-top:12px}
-.chess-piece-image{width:72%;height:72%;justify-self:center;align-self:center}
+.chess-piece-image{width:68%;height:68%;justify-self:center;align-self:center}
+.chess-piece-image[src*="/w"]{filter:drop-shadow(0 0 1.1px #080a0b) drop-shadow(0 0 1.1px #080a0b)}
+.chess-piece-image[src*="/b"]{filter:drop-shadow(0 0 1.1px #f2dfbd) drop-shadow(0 0 1.1px #f2dfbd)}
 .review-shell:has(.review-playback){display:grid;align-content:center;min-height:100dvh}
 .review-playback{align-self:center}
 .chess-square.last.move-book{background:#d9b48d}

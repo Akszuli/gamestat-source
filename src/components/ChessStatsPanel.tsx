@@ -405,7 +405,7 @@ export default function ChessStatsPanel({ language, role, exampleOnly = false }:
   const materialFor=(color:Color)=>color==='w'?currentMaterial:-currentMaterial;
   const openExample = () => {
     runRef.current++; abortRef.current?.abort();
-    setSelected(exampleData.game as Game); setViewer(exampleData.game.white.name);
+    setSelected(exampleData.game as Game); setViewer(exampleData.game.black.name);
     setProfiles({});
     const gameChess=new Chess(); gameChess.loadPgn(exampleData.game.pgn); const history=gameChess.history({verbose:true});
     const sampleMoves=(exampleData.moves as ReviewMove[]).map((move,ply)=>({...move,captured:history[ply]?.captured,check:move.san.includes('+'),mate:move.san.includes('#'),castle:/^O-O/.test(move.san)}));

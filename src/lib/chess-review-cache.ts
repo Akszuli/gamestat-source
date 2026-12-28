@@ -6,8 +6,8 @@ export type ChessGame = {
   pgn: string;
   timeControl: string;
   date: number;
-  white: { name: string; rating: number };
-  black: { name: string; rating: number };
+  white: { name: string; rating: number; title?: string; avatar?: string };
+  black: { name: string; rating: number; title?: string; avatar?: string };
   result: string;
 };
 

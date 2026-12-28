@@ -19,6 +19,7 @@ export type ReviewMove = {
   winDiff?: number;
   critical?: boolean;
   ply?: number;
+  clock?: string;
 };
 
 export function normalizeScore(score: {type: 'cp'|'mate'; value: number}): number {

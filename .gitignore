@@ -30,3 +30,7 @@ supabase/.temp/
 venv/
 coverage/
 *.dmp
+
+# Full Stockfish assets are prepared from the installed package before building
+/public/stockfish/stockfish-19-single.js
+/public/stockfish/stockfish-19-single.wasm

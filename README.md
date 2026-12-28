@@ -40,9 +40,9 @@ Testy lokalne nie zastępują testu płatności w trybie testowym Stripe ani tes
 
 ## Wydania
 
-Ustaw wersję w `desktop/package.json` i pliku blokady zależności. W ustawieniach repozytorium dodaj zmienne Actions `NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY` i opcjonalnie `NEXT_PUBLIC_DEMO_API_URL`. Wypchnięcie taga zgodnego z wersją, np. `v1.0.22`, uruchamia budowanie na Windows. Wydanie zawiera instalator i `SHA256SUMS.txt`. Publiczne repozytorium otrzymuje również poświadczenie pochodzenia artefaktu GitHub Actions.
+Ustaw wersję w `desktop/package.json` i pliku blokady zależności. W ustawieniach repozytorium dodaj zmienne Actions `NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY` i opcjonalnie `NEXT_PUBLIC_DEMO_API_URL`. Wypchnięcie taga zgodnego z wersją, np. `v1.0.23`, uruchamia budowanie na Windows. Wydanie zawiera instalator i `SHA256SUMS.txt`. Publiczne repozytorium otrzymuje również poświadczenie pochodzenia artefaktu GitHub Actions.
 
-Po pobraniu porównaj wynik polecenia PowerShell `Get-FileHash .\gamestats-setup-1.0.22.exe -Algorithm SHA256` z plikiem sum z tego samego wydania. Jeśli masz GitHub CLI, możesz też użyć `gh attestation verify .\gamestats-setup-1.0.22.exe --repo Akszuli/gamestat-source`. Suma potwierdza zgodność pliku z opublikowaną wartością, a poświadczenie wiąże artefakt z procesem budowania.
+Po pobraniu porównaj wynik polecenia PowerShell `Get-FileHash .\gamestats-setup-1.0.23.exe -Algorithm SHA256` z plikiem sum z tego samego wydania. Jeśli masz GitHub CLI, możesz też użyć `gh attestation verify .\gamestats-setup-1.0.23.exe --repo Akszuli/gamestat-source`. Suma potwierdza zgodność pliku z opublikowaną wartością, a poświadczenie wiąże artefakt z procesem budowania.
 
 ## Prywatność i bezpieczeństwo
 
@@ -53,3 +53,9 @@ Zgłoszenia podatności opisuje [SECURITY.md](SECURITY.md). Wymagania przed uruc
 ## Licencja
 
 Kod jest dostępny na licencji MIT. Nazwy i znaki gier należą do ich właścicieli. Licencje zależności pozostają w mocy.
+
+## Przegląd partii Chess.com
+
+Panel pobiera publiczne partie Chess.com i analizuje je silnikiem Stockfish 19 w pełnej wersji jednowątkowej. Pliki silnika są przygotowywane z pakietu npm podczas budowania. Pierwsze uruchomienie może pobrać około 99 MB.
+
+Dokładność jest liczona osobno dla każdego gracza na podstawie zmian szans wygranej. Wzór na dokładność ruchu opiera się na [opisie metryki Lichess](https://lichess.org/page/accuracy). Wynik może różnić się od Chess.com. Ranking wynikowy jest przybliżeniem na podstawie wyniku i rankingu przeciwnika, z ograniczeniem do 100–2900 Elo. Jedna partia nie pozwala ustalić rzeczywistego rankingu gracza. Ocena genialnych ruchów jest heurystyczna i uwzględnia możliwą ofiarę materiału.

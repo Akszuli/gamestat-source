@@ -1,74 +1,302 @@
 'use client';
 
-import { Chess, type Move } from 'chess.js';
-import { useMemo, useRef, useState, useEffect } from 'react';
+import { Chess, type Color } from 'chess.js';
+import { useEffect, useMemo, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
+import { ArrowLeft, ArrowRight, BarChart3, X, RotateCcw } from 'lucide-react';
 import type { AccountRole } from './RoleBadge';
 import type { Language } from '../lib/i18n';
+import { classifyMove, moveAccuracy, qualities, resultPerformance, sideAccuracy, winChance, type Quality, type ReviewMove } from '../lib/chess-review';
 
-type ArchivedGame = { url:string; pgn:string; time_control:string; end_time:number; white:{username:string;rating:number;result:string}; black:{username:string;rating:number;result:string}; rules?:string };
-type ReviewMove = {san:string;uci:string;quality:'brilliant'|'best'|'excellent'|'good'|'inaccuracy'|'mistake'|'blunder';loss:number;fen:string};
-const labels={pl:{title:'Partie i analiza',intro:'Wpisz publiczny nick Chess.com, aby wczytać partie i przejrzeć ruchy z lokalnym silnikiem Stockfish.',user:'Nick Chess.com',load:'Wczytaj partie',loading:'Pobieram archiwum…',games:'Ostatnie partie',review:'Analizuj partię',analyzing:'Analizuję ruchy lokalnie…',white:'Białe',black:'Czarne',result:'Wynik',accurate:'Dokładność',moves:'Ruchy',performance:'Szacowana siła tej partii',start:'Rozpocznij analizę',prev:'Poprzedni ruch',next:'Następny ruch',engine:'Stockfish działa lokalnie. Analiza nie wysyła partii do usługi AI.',empty:'Wybierz partię z listy.',quota:'Analizy partii są bez limitu. Analiza Premium będzie dodana później.',fail:'Nie udało się wczytać profilu lub partii. Sprawdź nick i spróbuj ponownie.',noGames:'Brak publicznych partii w najnowszym archiwum.'},en:{title:'Games and review',intro:'Enter a public Chess.com username to load games and review moves with the local Stockfish engine.',user:'Chess.com username',load:'Load games',loading:'Loading archive…',games:'Recent games',review:'Review game',analyzing:'Analyzing moves locally…',white:'White',black:'Black',result:'Result',accurate:'Accuracy',moves:'Moves',performance:'Estimated performance for this game',start:'Start analysis',prev:'Previous move',next:'Next move',engine:'Stockfish runs locally. Your games are not sent to an AI service.',empty:'Choose a game from the list.',quota:'Game reviews are unlimited. Premium analysis will be added later.',fail:'Could not load this profile or its games. Check the username and try again.',noGames:'No public games in the latest archive.'}} as const;
-const glyph:Record<ReviewMove['quality'],string>={brilliant:'!!',best:'★',excellent:'✓',good:'👍',inaccuracy:'?!',mistake:'?',blunder:'×'};
-const qualityName:Record<ReviewMove['quality'],string>={brilliant:'Genialny',best:'Najlepszy',excellent:'Bardzo dobry',good:'Dobry',inaccuracy:'Niedokładność',mistake:'Błąd',blunder:'Poważny błąd'};
-function parsePgn(text:string):ArchivedGame[]{const chunks=text.split(/(?=\[Event\s)/g).filter(part=>/^\[Event\s/m.test(part));const games:ArchivedGame[]=[];for(const pgn of chunks){try{const chess=new Chess();chess.loadPgn(pgn);const h=chess.getHeaders();const white=h.White??'White',black=h.Black??'Black';games.push({url:h.Link??'',pgn,time_control:h.TimeControl??'—',end_time:Date.parse(`${(h.UTCDate??h.Date??'1970.01.01').replaceAll('.','-')}T${h.UTCTime??'00:00:00'}Z`)/1000,white:{username:white,rating:Number(h.WhiteElo)||0,result:h.Result==='1-0'?'win':h.Result==='0-1'?'checkmated':h.Result==='1/2-1/2'?' agreed':'loss'},black:{username:black,rating:Number(h.BlackElo)||0,result:h.Result==='0-1'?'win':h.Result==='1-0'?'checkmated':h.Result==='1/2-1/2'?' agreed':'loss'},rules:h.Variant});}catch{/* skip malformed archive entry */}}return games;}
-function initialSquares(){const chess=new Chess();return chess.board();}
+type Game = {
+  pgn: string;
+  timeControl: string;
+  date: number;
+  white: { name: string; rating: number };
+  black: { name: string; rating: number };
+  result: string;
+};
 
-export default function ChessStatsPanel({language,role}:{language:Language;role:AccountRole}){
- const pl=language==='pl';const t=pl?labels.pl:labels.en;const [username,setUsername]=useState('');const [games,setGames]=useState<ArchivedGame[]>([]);const [selected,setSelected]=useState<ArchivedGame|null>(null);const [busy,setBusy]=useState(false);const [error,setError]=useState('');const [moves,setMoves]=useState<ReviewMove[]>([]);const [moveAt,setMoveAt]=useState(-1);const [analyzing,setAnalyzing]=useState(false);const [analysisOpen,setAnalysisOpen]=useState(false);const [analysisStarted,setAnalysisStarted]=useState(false);const [board,setBoard]=useState(initialSquares());const [lastMove,setLastMove]=useState<string[]>([]);const chessPremium=role!=='player';const workerRef=useRef<Worker|null>(null);const runRef=useRef(0);const [progress,setProgress]=useState(0);useEffect(()=>()=>{runRef.current++;workerRef.current?.terminate();},[]);
- const current=moveAt>=0?moves[moveAt]:null;const position=useMemo(()=>{const chess=new Chess();if(selected)try{chess.loadPgn(selected.pgn);const history=chess.history({verbose:true});chess.reset();for(let i=0;i<=moveAt&&i<history.length;i++)chess.move(history[i]);}catch{}return chess;},[selected,moveAt]);
- async function loadGames(event?:React.FormEvent){event?.preventDefault();const clean=username.trim().toLowerCase();if(!/^[a-z0-9_-]{2,30}$/.test(clean)){setError(t.fail);return;}setBusy(true);setError('');try{const response=await fetch(`https://api.chess.com/pub/player/${encodeURIComponent(clean)}/games/archives`,{headers:{Accept:'application/json'}});if(!response.ok)throw new Error('profile');const archive=await response.json() as {archives?:string[]};const urls=(archive.archives??[]).slice(-3).reverse();const found:ArchivedGame[]=[];for(const url of urls){const pgnResponse=await fetch(`${url}/pgn`,{headers:{Accept:'text/plain'}});if(pgnResponse.ok)found.push(...parsePgn(await pgnResponse.text()));if(found.length>=60)break;}found.sort((a,b)=>b.end_time-a.end_time);setGames(found.slice(0,60));setSelected(null);setMoves([]);if(!found.length)setError(t.noGames);}catch{setError(t.fail);}finally{setBusy(false);}}
- async function analyze(){
-  if(!selected||analyzing)return;
-  const run=++runRef.current;
-  setAnalyzing(true);setError('');setProgress(0);setMoves([]);
-  let worker:Worker|null=null;
-  try{
-   worker=new Worker('/stockfish/stockfish-19-lite-single.js');workerRef.current=worker;
-   const engine=worker;
-   await new Promise<void>((resolve,reject)=>{
-    const timer=setTimeout(()=>reject(new Error('engine')),30000);
-    engine.onmessage=e=>{if(String(e.data).includes('uciok')){clearTimeout(timer);resolve();}};
-    engine.onerror=()=>{clearTimeout(timer);reject(new Error('engine'));};
-    engine.postMessage('uci');
-   });
-   const chess=new Chess();chess.loadPgn(selected.pgn);
-   const history=chess.history({verbose:true});chess.reset();
-   const evaluate=(fen:string)=>new Promise<number>((resolve,reject)=>{
-    let score=0;
-    const timer=setTimeout(()=>reject(new Error('timeout')),30000);
-    engine.onmessage=e=>{
-     const line=String(e.data);
-     const cp=line.match(/\bscore cp (-?\d+)/);if(cp)score=Number(cp[1]);
-     const mate=line.match(/\bscore mate (-?\d+)/);if(mate)score=Number(mate[1])>0?30000:-30000;
-     if(line.startsWith('bestmove')){clearTimeout(timer);resolve(score);}
+const names: Record<Quality, [string,string]> = {
+  brilliant: ['Genialny','Brilliant'],
+  best: ['Najlepszy','Best'],
+  excellent: ['Doskonały','Excellent'],
+  good: ['Dobry','Good'],
+  inaccuracy: ['Niedokładność','Inaccuracy'],
+  mistake: ['Błąd','Mistake'],
+  blunder: ['Poważny błąd','Blunder']
+};
+
+function parseGames(text: string): Game[] {
+  return text.split(/(?=\[Event\s)/g).filter(pgn => /^\[Event\s/m.test(pgn)).flatMap(pgn => {
+    try {
+      const chess = new Chess();
+      chess.loadPgn(pgn);
+      const h = chess.getHeaders();
+      if (h.Variant && h.Variant !== 'Standard' && h.Variant !== 'Chess') return [];
+      const date = Date.parse((h.UTCDate || h.Date || '').replaceAll('.','-') + 'T' + (h.UTCTime || '00:00:00') + 'Z');
+      return [{
+        pgn, date: Number.isFinite(date) ? date : 0,
+        timeControl: h.TimeControl || '—',
+        white: { name: h.White || 'White', rating: Number(h.WhiteElo) || 0 },
+        black: { name: h.Black || 'Black', rating: Number(h.BlackElo) || 0 },
+        result: h.Result || '*'
+      }];
+    } catch { return []; }
+  });
+}
+
+function QualityIcon({ quality }: { quality: Quality }) {
+  return <img className="review-quality-icon" src={'/chess-qualities/' + quality + '.png'} alt="" draggable={false}/>;
+}
+
+function EvaluationGraph({ moves }: { moves: ReviewMove[] }) {
+  const points = [50, ...moves.map(move => move.whiteChance)];
+  const line = points.map((chance,i) => (i * 1000 / Math.max(1,points.length-1)).toFixed(2) + ',' + (100 - chance).toFixed(2)).join(' ');
+  return <div className="review-graph" aria-label="Przebieg oceny pozycji">
+    <svg viewBox="0 0 1000 100" preserveAspectRatio="none" role="img">
+      <path d={'M0,100 L' + line.replaceAll(' ',' L') + ' L1000,100 Z'} fill="#54534e"/>
+      <line x1="0" x2="1000" y1="50" y2="50" stroke="#a9a69d" strokeWidth="1" vectorEffect="non-scaling-stroke"/>
+      <polyline points={line} fill="none" stroke="#6b7766" strokeWidth="1.5" vectorEffect="non-scaling-stroke"/>
+      {moves.map((move,i) => ['mistake','blunder','brilliant'].includes(move.quality) &&
+        <circle key={i} cx={(i+1)*1000/moves.length} cy={100-move.whiteChance} r="3" fill={move.quality==='blunder'?'#d65148':'#d99a42'} />)}
+    </svg>
+  </div>;
+}
+
+export default function ChessStatsPanel({ language }: { language: Language; role: AccountRole }) {
+  const pl = language === 'pl';
+  const [username,setUsername] = useState('');
+  const [games,setGames] = useState<Game[]>([]);
+  const [selected,setSelected] = useState<Game|null>(null);
+  const [busy,setBusy] = useState(false);
+  const [error,setError] = useState('');
+  const [open,setOpen] = useState(false);
+  const [started,setStarted] = useState(false);
+  const [analyzing,setAnalyzing] = useState(false);
+  const [progress,setProgress] = useState(0);
+  const [moves,setMoves] = useState<ReviewMove[]>([]);
+  const [initialFen,setInitialFen] = useState(new Chess().fen());
+  const [index,setIndex] = useState(-1);
+  const workerRef = useRef<Worker|null>(null);
+  const runRef = useRef(0);
+
+  const close = () => {
+    runRef.current++;
+    workerRef.current?.terminate();
+    workerRef.current = null;
+    setAnalyzing(false); setOpen(false); setStarted(false); setError('');
+  };
+  useEffect(() => () => { runRef.current++; workerRef.current?.terminate(); }, []);
+  useEffect(() => {
+    if (!open) return;
+    const previous = document.body.style.overflow;
+    document.body.style.overflow = 'hidden';
+    const onKey = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') {
+        runRef.current++; workerRef.current?.terminate(); workerRef.current = null;
+        setAnalyzing(false); setOpen(false); setStarted(false); setError('');
+      }
+      if (started && event.key === 'ArrowRight') setIndex(i => Math.min(moves.length-1,i+1));
+      if (started && event.key === 'ArrowLeft') setIndex(i => Math.max(-1,i-1));
     };
-    engine.onerror=()=>{clearTimeout(timer);reject(new Error('engine'));};
-    engine.postMessage('position fen '+fen);engine.postMessage('go depth 10');
-   });
-   const scored:ReviewMove[]=[];
-   let before=await evaluate(chess.fen());
-   for(const move of history){
-    if(run!==runRef.current)return;
-    const played=chess.move(move);
-    const after=await evaluate(chess.fen());
-    const loss=Math.max(0,before+after);
-    const quality:ReviewMove['quality']=loss<=10?'best':loss<=30?'excellent':loss<=70?'good':loss<=120?'inaccuracy':loss<=250?'mistake':'blunder';
-    scored.push({san:played.san,uci:played.from+played.to+(played.promotion??''),quality,loss,fen:chess.fen()});
-    before=after;setProgress(Math.round(scored.length/Math.max(1,history.length)*100));
-   }
-   if(run!==runRef.current)return;
-   setMoves(scored);setMoveAt(-1);setLastMove([]);setBoard(new Chess().board());
-  }catch{
-   if(run===runRef.current)setError(pl?'Nie udało się ukończyć analizy. Spróbuj ponownie.':'Analysis could not be completed. Please try again.');
-  }finally{
-   worker?.terminate();if(workerRef.current===worker)workerRef.current=null;
-   if(run===runRef.current)setAnalyzing(false);
+    window.addEventListener('keydown',onKey);
+    return () => { document.body.style.overflow = previous; window.removeEventListener('keydown',onKey); };
+  },[open,started,moves.length]);
+
+  async function loadGames(event: React.FormEvent) {
+    event.preventDefault();
+    const clean = username.trim().toLowerCase();
+    if (!/^[a-z0-9_-]{2,30}$/.test(clean)) {
+      setError(pl ? 'Wpisz poprawny nick Chess.com.' : 'Enter a valid Chess.com username.'); return;
+    }
+    setBusy(true); setError(''); setSelected(null); setGames([]);
+    try {
+      const response = await fetch('https://api.chess.com/pub/player/' + encodeURIComponent(clean) + '/games/archives');
+      if (!response.ok) throw new Error('archive');
+      const archive = await response.json() as { archives: string[] };
+      const found: Game[] = [];
+      for (const url of (archive.archives || []).slice(-3).reverse()) {
+        const response = await fetch(url + '/pgn');
+        if (response.ok) found.push(...parseGames(await response.text()));
+        if (found.length >= 60) break;
+      }
+      found.sort((a,b) => b.date-a.date);
+      setGames(found.slice(0,60));
+      if (!found.length) setError(pl ? 'Brak dostępnych partii standardowych.' : 'No standard games found.');
+    } catch { setError(pl ? 'Nie udało się pobrać partii. Sprawdź nick i spróbuj ponownie.' : 'Could not load games. Check the username and try again.'); }
+    finally { setBusy(false); }
   }
- }
- function closeAnalysis(){
-  runRef.current++;workerRef.current?.terminate();workerRef.current=null;
-  setAnalyzing(false);setAnalysisOpen(false);setAnalysisStarted(false);setError('');
- } function step(delta:number){const next=Math.max(-1,Math.min(moves.length-1,moveAt+delta));setMoveAt(next);const chess=new Chess();if(selected)try{chess.loadPgn(selected.pgn);const history=chess.history({verbose:true});chess.reset();for(let i=0;i<=next&&i<history.length;i++)chess.move(history[i]);if(next>=0){const move=history[next];setLastMove([move.from,move.to]);}else setLastMove([]);setBoard(chess.board());}catch{}}
- const accuracy=moves.length?Math.max(0,Math.min(100,Math.round(100-moves.reduce((sum,m)=>sum+m.loss,0)/(moves.length*12)))):0;const perf=Math.max(100,Math.min(2900,Math.round(700+accuracy*17+(moves.length>30?100:0))));
- return <section className={`chess-panel ${analysisOpen?(analysisStarted?'chess-analysis-fullscreen chess-review-started':'chess-analysis-fullscreen chess-review-preview'):''}`}><header className="chess-head"><div><div className="section-kicker">♟ CHESS.COM</div><h2>{t.title}</h2><p>{t.intro}</p></div><span className="chess-engine-badge">Stockfish 19 · lokalnie</span></header><form className="chess-search" onSubmit={loadGames}><label>{t.user}<input value={username} onChange={e=>setUsername(e.target.value)} placeholder="hikaru" autoComplete="off" maxLength={30}/></label><button className="primary-btn" disabled={busy}>{busy?t.loading:t.load}</button></form>{error&&<p role="alert" className="chess-error">{error}</p>}<div className="chess-layout"><section className="chess-games"><h3>{t.games}</h3>{games.map((game,index)=><button key={`${game.end_time}-${index}`} className={`chess-game-row ${selected===game?'selected':''}`} onClick={()=>{setSelected(game);setMoves([]);setMoveAt(-1);setBoard(initialSquares());}}><span><b>{game.white.username}</b> {game.white.rating||'—'} <i>vs</i> <b>{game.black.username}</b> {game.black.rating||'—'}</span><strong>{game.white.result==='win'?'1–0':game.black.result==='win'?'0–1':'½–½'}</strong><small>{new Date(game.end_time*1000).toLocaleDateString(pl?'pl-PL':'en-US')} · {game.time_control}</small></button>)}{!games.length&&!busy&&!error&&<p className="chess-muted">Wpisz nick, aby znaleźć partie.</p>}</section><section className="chess-review"><div className="chess-review-top"><h3>{t.review}</h3>{selected&&<>{analysisOpen&&<button className="outline-btn" type="button" aria-label="Close analysis" onClick={closeAnalysis}>×</button>}<button className="primary-btn" onClick={()=>{if(analysisOpen){setAnalysisStarted(true);void analyze()}else{setAnalysisStarted(false);setAnalysisOpen(true);void analyze()}}} disabled={analyzing||analysisOpen}>{analyzing?t.analyzing:(pl?'Analizuj partię':'Review game')}</button></>}</div>{selected?<><div className="chess-review-grid"><div className={`chess-board ${analysisOpen&&!analysisStarted ? "chess-board-wait" : ""}`} aria-label="Szachownica">{board.flatMap((row,r)=>row.map((piece,c)=>{const square=`${'abcdefgh'[c]}${8-r}`;const isLast=lastMove.includes(square);return <div key={square} className={`chess-square ${(r+c)%2?'dark':'light'} ${isLast?'last':''}`} title={square}>{piece&&<img className="chess-piece-image" src={"/chess-pieces/"+piece.color+piece.type.toUpperCase()+".png"} alt="" draggable={false}/> }</div>}))}</div><div className="chess-summary"><div><span>{t.accurate}</span><strong>{moves.length?`${accuracy}%`:'—'}</strong></div><div><span>{t.moves}</span><strong>{moves.length||(()=>{try{const c=new Chess();c.loadPgn(selected.pgn);return c.history().length}catch{return '—'}})()}</strong></div><div><span>{t.performance}</span><strong>{moves.length?perf:'—'} Elo</strong></div><p>{t.engine}</p>{current&&<div className={`chess-quality ${current.quality}`}><b>{glyph[current.quality]}</b><span>{qualityName[current.quality]} · {current.san}<small>Przewaga zmiany oceny: {current.loss} cp</small></span></div>}</div></div>{analysisOpen&&!analysisStarted&&<div className="chess-preview-action">{error&&<p role="alert" className="chess-error">{error} <button type="button" className="outline-btn" onClick={()=>void analyze()}>{pl?"Spróbuj ponownie":"Retry"}</button></p>}<button className="primary-btn" disabled={analyzing||!moves.length} onClick={()=>setAnalysisStarted(true)}>{analyzing?t.analyzing+" "+progress+"%":t.start}</button></div>}<div className="chess-move-controls"><button className="outline-btn" disabled={!moves.length||moveAt<0} onClick={()=>step(-1)} aria-label={t.prev}>←</button><span>{moveAt<0?'—':`${Math.floor(moveAt/2)+1}${moveAt%2?'. … ':'. '}${current?.san}`}</span><button className="outline-btn" disabled={!moves.length||moveAt>=moves.length-1} onClick={()=>step(1)} aria-label={t.next}>→</button></div>{moves.length>0&&<div className="chess-move-list">{moves.map((move,i)=><button key={`${i}-${move.uci}`} className={i===moveAt?'current':''} onClick={()=>{setMoveAt(i);const chess=new Chess();chess.loadPgn(selected.pgn);const history=chess.history({verbose:true});chess.reset();for(let j=0;j<=i;j++)chess.move(history[j]);setBoard(chess.board());setLastMove([history[i].from,history[i].to]);}}><small>{Math.floor(i/2)+1}{i%2?'…':'.'}</small>{move.san}<i className={`quality-dot ${move.quality}`}>{glyph[move.quality]}</i></button>)}</div>}</>:<div className="chess-empty">{t.empty}<small>{t.quota}</small></div>}</section></div></section>;
+
+  async function analyze(game: Game) {
+    const run = ++runRef.current;
+    setAnalyzing(true); setProgress(0); setMoves([]); setError(''); setIndex(-1);
+    let worker: Worker|null = null;
+    try {
+      const gameChess = new Chess();
+      gameChess.loadPgn(game.pgn);
+      const history = gameChess.history({ verbose: true });
+      const firstFen = history[0]?.before || new Chess().fen();
+      setInitialFen(firstFen);
+      if (!history.length) throw new Error('empty');
+      worker = new Worker('/stockfish/stockfish-19-single.js');
+      workerRef.current = worker;
+      const engine = worker;
+      await new Promise<void>((resolve,reject) => {
+        const timer = setTimeout(() => reject(new Error('startup')),90000);
+        engine.onmessage = event => {
+          if (String(event.data).includes('uciok')) { clearTimeout(timer); resolve(); }
+        };
+        engine.onerror = () => { clearTimeout(timer); reject(new Error('startup')); };
+        engine.postMessage('uci');
+      });
+      const evaluate = (fen: string) => new Promise<{score:number;best:string}>((resolve,reject) => {
+        let score = 0;
+        const timer = setTimeout(() => reject(new Error('timeout')),60000);
+        engine.onmessage = event => {
+          const line = String(event.data);
+          const cp = line.match(/\bscore cp (-?\d+)/);
+          const mate = line.match(/\bscore mate (-?\d+)/);
+          if (cp) score = Number(cp[1]);
+          if (mate) score = Number(mate[1]) > 0 ? 10000 : -10000;
+          if (line.startsWith('bestmove')) {
+            clearTimeout(timer); resolve({ score, best: line.split(/\s+/)[1] || '' });
+          }
+        };
+        engine.onerror = () => { clearTimeout(timer); reject(new Error('engine')); };
+        engine.postMessage('position fen ' + fen);
+        engine.postMessage('go depth 16 movetime 1000');
+      });
+      const scored: ReviewMove[] = [];
+      let before = await evaluate(firstFen);
+      for (const move of history) {
+        if (run !== runRef.current) return;
+        const after = await evaluate(move.after);
+        const beforeWhite = move.color === 'w' ? before.score : -before.score;
+        const afterWhite = move.color === 'w' ? -after.score : after.score;
+        const beforePlayer = move.color === 'w' ? beforeWhite : -beforeWhite;
+        const afterPlayer = move.color === 'w' ? afterWhite : -afterWhite;
+        const uci = move.from + move.to + (move.promotion || '');
+        let quality = classifyMove(beforePlayer,afterPlayer,uci,before.best);
+        // Flag a sacrifice only when the engine prefers it and its reply takes
+        // the moved piece for a lower material value.
+        if (quality === 'best' && after.best.slice(2,4) === move.to && afterPlayer >= beforePlayer - 25) {
+          try {
+            const reply = new Chess(move.after).move({
+              from: after.best.slice(0,2), to: after.best.slice(2,4),
+              promotion: after.best[4] || 'q'
+            });
+            const values: Record<string,number> = {p:1,n:3,b:3,r:5,q:9,k:0};
+            if (reply.captured === move.piece && values[move.piece] - (move.captured ? values[move.captured] : 0) >= 2) quality = 'brilliant';
+          } catch { /* The engine reply may be a terminal position. */ }
+        }
+        scored.push({
+          san: move.san, uci, color: move.color, from: move.from, to: move.to, fen: move.after,
+          quality,
+          accuracy: moveAccuracy(beforePlayer,afterPlayer),
+          whiteChance: winChance(afterWhite)
+        });
+        before = after;
+        setProgress(Math.round(scored.length / history.length * 100));
+      }
+      if (run === runRef.current) setMoves(scored);
+    } catch {
+      if (run === runRef.current) setError(pl ? 'Nie udało się ukończyć analizy. Spróbuj ponownie.' : 'Analysis could not be completed. Please try again.');
+    } finally {
+      worker?.terminate();
+      if (workerRef.current === worker) workerRef.current = null;
+      if (run === runRef.current) setAnalyzing(false);
+    }
+  }
+
+  const whiteAccuracy = useMemo(() => sideAccuracy(moves,'w'),[moves]);
+  const blackAccuracy = useMemo(() => sideAccuracy(moves,'b'),[moves]);
+  const board = useMemo(() => new Chess(index < 0 ? initialFen : moves[index]?.fen || initialFen).board(),[index,initialFen,moves]);
+  const fullMoves = Math.ceil(moves.length / 2);
+  const openReview = (game: Game) => {
+    setSelected(game); setOpen(true); setStarted(false); void analyze(game);
+  };
+  const ratingText = (value: number|null) => value === null ? '—' : value + ' Elo';
+  const dateText = (date: number) => date ? new Date(date).toLocaleDateString(pl ? 'pl-PL' : 'en-US') : '—';
+
+  return <section className="chess-panel">
+    <header className="chess-head">
+      <div><div className="section-kicker">CHESS.COM</div><h2>{pl ? 'Partie i analiza' : 'Games and review'}</h2>
+      <p>{pl ? 'Wczytaj partie z Chess.com i sprawdź każdy ruch.' : 'Load Chess.com games and review every move.'}</p></div>
+    </header>
+    <form className="chess-search" onSubmit={loadGames}>
+      <label>{pl ? 'Nick Chess.com' : 'Chess.com username'}<input value={username} onChange={e => setUsername(e.target.value)} placeholder="hikaru" maxLength={30}/></label>
+      <button className="primary-btn" disabled={busy}>{busy ? (pl?'Pobieram…':'Loading…') : (pl?'Wczytaj partie':'Load games')}</button>
+    </form>
+    {error && !open && <p className="chess-error" role="alert">{error}</p>}
+    <section className="chess-games">
+      <h3>{pl ? 'Ostatnie partie' : 'Recent games'}</h3>
+      {!games.length && <p className="chess-muted">{pl ? 'Wpisz nick, aby znaleźć partie.' : 'Enter a username to find games.'}</p>}
+      {games.map((game,i) => <div className="review-game-row" key={game.date+'-'+i}>
+        <div><strong>{game.white.name}</strong> <span>{game.white.rating || '—'}</span> <i>vs</i> <strong>{game.black.name}</strong> <span>{game.black.rating || '—'}</span>
+          <small>{dateText(game.date)} · {game.timeControl}</small></div>
+        <b>{game.result === '1-0' ? '1–0' : game.result === '0-1' ? '0–1' : '½–½'}</b>
+        <button className="outline-btn" onClick={() => openReview(game)}><BarChart3 size={16}/>{pl?'Analiza':'Review'}</button>
+      </div>)}
+    </section>
+    {open && selected && createPortal(<div className="review-overlay" role="dialog" aria-modal="true" aria-label={pl?'Przegląd partii':'Game review'}>
+      <div className="review-shell">
+        <header className="review-header">
+          <div className="review-heading"><BarChart3 size={22}/><div><h2>{pl?'Przegląd partii':'Game review'}</h2><p>{selected.white.name} · {selected.black.name}</p></div></div>
+          <button className="outline-btn review-close" onClick={close} aria-label={pl?'Zamknij':'Close'}><X size={20}/></button>
+        </header>
+        {!started ? <main className="review-overview">
+          <div className="review-paper">
+            <EvaluationGraph moves={moves}/>
+            <div className="review-table">
+              <div className="review-table-head"><span>{pl?'Gracze':'Players'}</span>
+                {[selected.white,selected.black].map((player,i) => <div key={i} className="review-player"><b className={i?'black-avatar':'white-avatar'}>{player.name.slice(0,2).toUpperCase()}</b><strong>{player.name}</strong><small>{player.rating || '—'}</small></div>)}
+              </div>
+              <div className="review-table-row"><span>{pl?'Dokładność':'Accuracy'}</span><b>{whiteAccuracy === null?'—':whiteAccuracy+'%'}</b><b>{blackAccuracy === null?'—':blackAccuracy+'%'}</b></div>
+              {qualities.map(q => <div className="review-table-row" key={q}>
+                <span className="review-category"><QualityIcon quality={q}/>{names[q][pl?0:1]}</span>
+                <b>{moves.filter(m => m.color==='w' && m.quality===q).length}</b>
+                <b>{moves.filter(m => m.color==='b' && m.quality===q).length}</b>
+              </div>)}
+              <div className="review-table-row review-result"><span>{pl?'Ruchy graczy':'Moves played'}</span><b>{moves.filter(m=>m.color==='w').length}</b><b>{moves.filter(m=>m.color==='b').length}</b></div>
+              <div className="review-table-row"><span>{pl?'Ranking wynikowy':'Result rating'}</span>
+                <b>{ratingText(resultPerformance(selected.black.rating,selected.result==='1-0'?1:selected.result==='0-1'?0:0.5))}</b>
+                <b>{ratingText(resultPerformance(selected.white.rating,selected.result==='0-1'?1:selected.result==='1-0'?0:0.5))}</b></div>
+            </div>
+          </div>
+          <div className="review-overview-action">
+            {analyzing && <div className="review-progress"><span>{pl?'Analizuję partię':'Analyzing game'} · {progress}%</span><progress max={100} value={progress}/></div>}
+            {error && <div className="chess-error" role="alert">{error} <button className="outline-btn" onClick={() => void analyze(selected)}><RotateCcw size={15}/>{pl?'Ponów':'Retry'}</button></div>}
+            <button className="primary-btn" disabled={analyzing || !moves.length} onClick={() => {setStarted(true);setIndex(-1);}}>{pl?'Rozpocznij analizę':'Start review'}</button>
+            <small>{pl?'Ranking wynikowy opiera się na wyniku i rankingu rywala. Jedna partia daje orientacyjny wynik.':'Result rating uses the game result and opponent rating. A single game is only an estimate.'}</small>
+          </div>
+        </main> : <main className="review-playback">
+          <div className="review-board-wrap">
+            <div className="chess-board review-board" aria-label={pl?'Szachownica':'Chessboard'}>
+              {board.flatMap((row,r) => row.map((piece,c) => {
+                const square = 'abcdefgh'[c] + (8-r);
+                const last = index >= 0 ? moves[index] : null;
+                return <div key={square} title={square} className={'chess-square '+((r+c)%2?'dark':'light')+(last&&(last.from===square||last.to===square)?' last':'')}>
+                  {piece && <img className="chess-piece-image" src={'/chess-pieces/'+piece.color+piece.type.toUpperCase()+'.png'} alt="" draggable={false}/>}
+                  {last?.to===square && <span className="review-board-badge"><QualityIcon quality={last.quality}/></span>}
+                </div>;
+              }))}
+            </div>
+            <div className="review-navigation">
+              <button className="outline-btn" disabled={index<0} onClick={()=>setIndex(i=>Math.max(-1,i-1))} aria-label={pl?'Poprzedni ruch':'Previous move'}><ArrowLeft size={20}/></button>
+              <strong>{index<0?(pl?'Pozycja startowa':'Starting position'):Math.floor(index/2)+1+(index%2?'… ':'. ')+moves[index]?.san}</strong>
+              <button className="outline-btn" disabled={index>=moves.length-1} onClick={()=>setIndex(i=>Math.min(moves.length-1,i+1))} aria-label={pl?'Następny ruch':'Next move'}><ArrowRight size={20}/></button>
+            </div>
+          </div>
+          <aside className="review-sidebar">
+            <h3>{pl?'Ruchy partii':'Game moves'}</h3>
+            <div className="review-current">{index>=0 ? <><QualityIcon quality={moves[index].quality}/><div><strong>{names[moves[index].quality][pl?0:1]}</strong><small>{moves[index].san}</small></div></> : <span>{pl?'Przejdź do pierwszego ruchu.':'Go to the first move.'}</span>}</div>
+            <div className="review-move-list">{Array.from({length:fullMoves},(_,n) => <div className="review-move-row" key={n}>
+              <span>{n+1}.</span>{[n*2,n*2+1].map(i => moves[i] ? <button className={index===i?'active':''} key={i} onClick={()=>setIndex(i)}><QualityIcon quality={moves[i].quality}/>{moves[i].san}</button> : <span key={i}>—</span>)}
+            </div>)}</div>
+          </aside>
+        </main>}
+      </div>
+    </div>,document.body)}
+  </section>;
 }

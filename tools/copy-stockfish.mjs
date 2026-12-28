@@ -9,7 +9,7 @@ const packageRoot = dirname(require.resolve('stockfish/package.json'));
 const source = join(packageRoot, 'bin');
 const output = join(root, 'public', 'stockfish');
 await mkdir(output, { recursive: true });
-for (const name of ['stockfish-19-lite-single.js', 'stockfish-19-lite-single.wasm']) {
+for (const name of ['stockfish-19-single.js', 'stockfish-19-single.wasm']) {
   await copyFile(join(source, name), join(output, name));
 }
-console.log('Prepared the 1.7 MB single-threaded Stockfish engine.');
+console.log('Prepared the full single-threaded Stockfish engine.');

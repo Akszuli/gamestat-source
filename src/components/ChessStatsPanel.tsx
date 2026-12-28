@@ -157,7 +157,7 @@ export default function ChessStatsPanel({ language, role, exampleOnly = false }:
     setIndex(nextIndex);
     if (nextIndex < 0 || !moves[nextIndex]) return;
     const move=moves[nextIndex];
-    const kind=move.mate || move.san.includes('#') ? 'mate' : move.check || move.san.includes('+') ? 'check' : move.castle || /^O-O/.test(move.san) ? 'castle' : move.captured || move.san.includes('x') ? 'capture' : move.quality==='blunder' ? 'blunder' : move.quality==='brilliant' || move.quality==='great' ? move.quality : 'move';
+    const kind=move.mate || move.san.includes('#') ? 'mate' : move.quality==='brilliant' || move.quality==='great' ? move.quality : move.check || move.san.includes('+') ? 'check' : move.castle || /^O-O/.test(move.san) ? 'castle' : move.captured || move.san.includes('x') ? 'capture' : move.quality==='blunder' ? 'blunder' : 'move';
     playMoveCue(kind);
   }
   useEffect(() => {

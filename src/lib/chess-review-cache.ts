@@ -1,4 +1,5 @@
 import type { ReviewMove } from './chess-review';
+import { regradeMoves } from './chess-regrade';
 
 export type ChessGame = {
   id: string;
@@ -20,7 +21,7 @@ export type SavedReview = {
   version: number;
 };
 
-export const REVIEW_VERSION = 6;
+export const REVIEW_VERSION = 8;
 const VERSION = REVIEW_VERSION;
 const memory = new Map<string,SavedReview>();
 let database: Promise<IDBDatabase> | undefined;
@@ -43,7 +44,23 @@ export async function savedReviews(): Promise<SavedReview[]> {
       request.onsuccess = () => resolve(request.result);
       request.onerror = () => reject(request.error);
     });
-    for (const row of rows) if (row.version >= 2) memory.set(row.id,row);
+    const upgraded: SavedReview[] = [];
+    for (const row of rows) if (row.version >= 2) {
+      const current = row.version < VERSION && row.version >= 2 ? {...row,version:VERSION,moves:regradeMoves(row.moves,row.initialFen)} : row;
+      if (current !== row) upgraded.push(current);
+      memory.set(current.id,current);
+    }
+    if (upgraded.length) {
+      try {
+        await new Promise<void>((resolve,reject) => {
+          const transaction = db.transaction('reviews','readwrite');
+          for (const row of upgraded) transaction.objectStore('reviews').put(row);
+          transaction.oncomplete = () => resolve();
+          transaction.onerror = () => reject(transaction.error);
+          transaction.onabort = () => reject(transaction.error);
+        });
+      } catch { /* Upgraded reviews remain usable in memory. */ }
+    }
   } catch { /* The in-memory copy remains available for this session. */ }
   return [...memory.values()].filter(row => row.version >= 2).sort((a,b) => b.savedAt-a.savedAt);
 }

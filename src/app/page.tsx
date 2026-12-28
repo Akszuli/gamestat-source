@@ -260,7 +260,7 @@ export default function Home() {
       <div className="demo-head"><div><h2>{moduleCopy[language].title}</h2></div><p>{h('panelHint')}</p></div>
       <div className="dashboard">
         <div className="game-tabs" role="tablist" aria-label={h('chooseGame')}>{games.map(g=><button key={g.id} role="tab" aria-selected={game===g.id} className={`game-tab ${game===g.id?'active':''}`} onClick={()=>chooseGame(g.id)}><span className="game-icon"><GameMark game={g.id}/></span><span className="tab-long">{g.name}</span>{g.premium&&<><span className="premium-tag">PREMIUM</span><LockKeyhole size={11}/></>}</button>)}</div>
-        {game==='chess' ? <ChessStatsPanel language={language} role={premiumActive?'premium':'player'}/> : game==='tft' ? <div className="premium-screen"><div className="crown"><Crown size={20}/></div><h3>{h('tftTitle')}</h3><p>{h('tftBody')}</p><button className="primary-btn" onClick={buyPremium}>{h('tftButton')}</button></div> : <DisconnectedGamePanel game={game} onConnect={()=>connectGame(game)} language={language} staticPreview/>}
+        {game==='chess' ? <ChessStatsPanel language={language} role={premiumActive?'premium':'player'} exampleOnly/> : game==='tft' ? <div className="premium-screen"><div className="crown"><Crown size={20}/></div><h3>{h('tftTitle')}</h3><p>{h('tftBody')}</p><button className="primary-btn" onClick={buyPremium}>{h('tftButton')}</button></div> : <DisconnectedGamePanel game={game} onConnect={()=>connectGame(game)} language={language} staticPreview/>}
       </div>
     </section>
     <section className="pricing shell" id="plany"><div className="section-head"><div><h2>{h('plansTitle')}</h2></div><p>{h('plansHint')}</p></div><div className="plans">

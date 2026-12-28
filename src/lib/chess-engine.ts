@@ -38,29 +38,45 @@ function balance(chess: Chess, color: 'w'|'b') {
   return chess.board().flat().reduce((sum,piece)=>sum+(piece ? values[piece.type]*(piece.color===color?1:-1) : 0),0);
 }
 
-// Require the offered piece itself to be captured. Resolve legal recaptures on
-// that square before calling it a material sacrifice, so equal trades do not count.
+// Test the offer itself, including offers the opponent declines. A later
+// recapture can be the point of the combination, so it must not erase the offer.
 export function isSacrifice(beforeFen: string, afterFen: string, reply: string, color: 'w'|'b', target: string): boolean {
-  if (!reply || reply.length < 4 || reply.slice(2,4) !== target) return false;
   try {
     const before = new Chess(beforeFen);
     const after = new Chess(afterFen);
-    const capture = after.move({from:reply.slice(0,2),to:reply.slice(2,4),promotion:reply[4] || 'q'});
-    if (!capture.captured) return false;
-    const exchange = (position: Chess, depth: number): number => {
-      const current = balance(position,color);
-      if (!depth) return current;
-      const maximizing = position.turn() === color;
-      let best = current;
-      for (const move of position.moves({verbose:true})) {
-        if (!move.captured || move.to !== target) continue;
-        const next = new Chess(position.fen());
-        next.move({from:move.from,to:move.to,promotion:move.promotion || 'q'});
-        const value = exchange(next,depth-1);
-        best = maximizing ? Math.max(best,value) : Math.min(best,value);
-      }
-      return best;
-    };
-    return exchange(after,6) < balance(before,color);
+    const offered = after.get(target as import('chess.js').Square);
+    if (!offered || offered.color !== color || after.turn() === color) return false;
+    const baseline = balance(before,color);
+    const captures = after.moves({verbose:true}).filter(move => move.captured && move.to === target);
+    // Prefer the engine's reply when it captures the offer, but also check
+    // legal captures when the opponent chose a different continuation.
+    captures.sort((a,b)=>Number(b.from+b.to === reply.slice(0,4))-Number(a.from+a.to === reply.slice(0,4)));
+    return captures.some(capture => {
+      const next = new Chess(afterFen);
+      next.move({from:capture.from,to:capture.to,promotion:capture.promotion || 'q'});
+      return balance(next,color) < baseline;
+    });
   } catch { return false; }
+}
+
+/** Detect an offered piece whose capture allows a forcing immediate material gain. */
+export function isMaterialWinningSacrifice(beforeFen: string, afterFen: string, color: 'w'|'b', target: string, reply: string): boolean {
+  try {
+    const before = new Chess(beforeFen), after = new Chess(afterFen);
+    const offered = after.get(target as import('chess.js').Square);
+    if (!offered || offered.color !== color || after.turn() === color) return false;
+    // A move that simply takes a piece is not a sacrifice of the moved piece.
+    if (before.get(target as import('chess.js').Square)?.color === (color === 'w' ? 'b' : 'w')) return false;
+    const starting = balance(before,color);
+    const capture = after.moves({verbose:true}).find(move=>move.captured && move.to===target && move.from+move.to===reply.slice(0,4));
+    if (!capture) return false;
+    const position = new Chess(afterFen);
+    position.move({from:capture.from,to:capture.to,promotion:capture.promotion||'q'});
+    for (const answer of position.moves({verbose:true}).filter(move=>move.captured)) {
+      const continuation=new Chess(position.fen());
+      continuation.move({from:answer.from,to:answer.to,promotion:answer.promotion||'q'});
+      if (balance(continuation,color)>starting) return true;
+    }
+  } catch { return false; }
+  return false;
 }

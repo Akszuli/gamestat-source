@@ -40,10 +40,14 @@ export function moveAccuracy(before: number, after: number): number {
   return Math.max(0, Math.min(100, 103.1668 * Math.exp(-0.04354 * winDiff(before, after)) - 3.1669));
 }
 
-export function classifyMove(before: number, after: number, played: string, best: string, second: number | null, sacrifice: boolean): Quality {
+export function classifyMove(before: number, after: number, played: string, best: string, second: number | null, sacrifice: boolean, materialGain = false): Quality {
   const drop = played === best ? 0 : winDiff(before, after);
-  if (played === best && sacrifice && winDiff(before,after) <= 1 && second !== null && before - second >= 180 &&
-      drop <= 1 && before >= -150 && before <= 450) return 'brilliant';
+  // A brilliant move must be the engine's first choice and a real, verified
+  // sacrifice. Merely having a large MultiPV gap is not enough; otherwise
+  // ordinary best moves and speculative offers get mislabeled.
+  const engineApprovedSacrifice = played === best && drop <= 1;
+  const winningMaterialCombination = materialGain && after >= 600;
+  if (sacrifice && materialGain && (engineApprovedSacrifice || winningMaterialCombination)) return 'brilliant';
   if (played === best && second !== null && before - second >= 180 && before >= -150 && before <= 450) return 'great';
   if (played === best) return 'best';
   if (drop >= 20) return 'blunder';

@@ -1,6 +1,6 @@
 import type { Color } from 'chess.js';
 
-export const qualities = ['brilliant','best','excellent','good','inaccuracy','mistake','blunder'] as const;
+export const qualities = ['brilliant','book','best','excellent','good','inaccuracy','mistake','blunder'] as const;
 export type Quality = typeof qualities[number];
 export type ReviewMove = {
   san: string;
@@ -49,11 +49,11 @@ export function qualityPerformance(moves: ReviewMove[], color: Color): number | 
   const accuracy = sideAccuracy(moves,color);
   if (!side.length || accuracy === null) return null;
   const weights: Record<Quality,number> = {
-    brilliant:100, best:100, excellent:94, good:80, inaccuracy:55, mistake:25, blunder:0
+    brilliant:100, book:90, best:100, excellent:94, good:80, inaccuracy:55, mistake:25, blunder:0
   };
   const quality = side.reduce((sum,move) => sum + weights[move.quality],0) / side.length;
   const combined = accuracy * 0.65 + quality * 0.35;
   const confidence = Math.min(1, side.length / 25);
   const adjusted = combined * confidence + 65 * (1 - confidence);
-  return Math.max(100,Math.min(2900,Math.round(100 + 2800 * Math.pow(adjusted / 100, 2.2))));
+  return Math.max(100,Math.min(3200,Math.round(100 + 3100 * Math.pow(adjusted / 100, 2.2))));
 }

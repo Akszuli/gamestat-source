@@ -8,10 +8,12 @@ import type { AccountRole } from './RoleBadge';
 import type { Language } from '../lib/i18n';
 import { classifyMove, moveAccuracy, qualities, qualityPerformance, sideAccuracy, winChance, type Quality, type ReviewMove } from '../lib/chess-review';
 import { getReview, saveReview, savedReviews, type ChessGame as Game, type SavedReview } from '../lib/chess-review-cache';
+import { loadOpeningBook, markBookMoves } from '../lib/chess-openings';
 
 
 const names: Record<Quality, [string,string]> = {
   brilliant: ['Genialny','Brilliant'],
+  book: ['Książkowy','Book'],
   best: ['Najlepszy','Best'],
   excellent: ['Doskonały','Excellent'],
   good: ['Dobry','Good'],
@@ -68,6 +70,7 @@ export default function ChessStatsPanel({ language }: { language: Language; role
   const [started,setStarted] = useState(false);
   const [analyzing,setAnalyzing] = useState(false);
   const [progress,setProgress] = useState(0);
+  const [phase,setPhase] = useState<'loading'|'analyzing'>('loading');
   const [moves,setMoves] = useState<ReviewMove[]>([]);
   const [initialFen,setInitialFen] = useState(new Chess().fen());
   const [index,setIndex] = useState(-1);
@@ -78,6 +81,7 @@ export default function ChessStatsPanel({ language }: { language: Language; role
   const [cacheWarning,setCacheWarning] = useState(false);
   useEffect(() => { void savedReviews().then(setSaved); }, []);
   const workerRef = useRef<Worker|null>(null);
+  const cancelRef = useRef<(() => void)|null>(null);
   const runRef = useRef(0);
   const moveListRef = useRef<HTMLDivElement|null>(null);
   useEffect(() => {
@@ -88,18 +92,18 @@ export default function ChessStatsPanel({ language }: { language: Language; role
 
   const close = () => {
     runRef.current++;
-    workerRef.current?.terminate();
+    cancelRef.current?.(); cancelRef.current = null; workerRef.current?.terminate();
     workerRef.current = null;
     setAnalyzing(false); setOpen(false); setStarted(false); setError('');
   };
-  useEffect(() => () => { runRef.current++; workerRef.current?.terminate(); }, []);
+  useEffect(() => () => { runRef.current++; cancelRef.current?.(); cancelRef.current = null; workerRef.current?.terminate(); }, []);
   useEffect(() => {
     if (!open) return;
     const previous = document.body.style.overflow;
     document.body.style.overflow = 'hidden';
     const onKey = (event: KeyboardEvent) => {
       if (event.key === 'Escape') {
-        runRef.current++; workerRef.current?.terminate(); workerRef.current = null;
+        runRef.current++; cancelRef.current?.(); cancelRef.current = null; workerRef.current?.terminate(); workerRef.current = null;
         setAnalyzing(false); setOpen(false); setStarted(false); setPreview(false); setError('');
       }
       if (started && preview && event.key === 'ArrowLeft') { setPreview(false); setIndex(i => Math.max(-1,i-1)); return; }
@@ -136,46 +140,87 @@ export default function ChessStatsPanel({ language }: { language: Language; role
 
   async function analyze(game: Game, player: string) {
     const run = ++runRef.current;
-    setAnalyzing(true); setProgress(0); setMoves([]); setError(''); setIndex(-1); setPreview(false); setCacheWarning(false);
+    setAnalyzing(true); setPhase('loading'); setProgress(0); setMoves([]); setError(''); setIndex(-1); setPreview(false); setCacheWarning(false);
     let worker: Worker|null = null;
     try {
       const cached = await getReview(game.id);
       if (run !== runRef.current) return;
-      if (cached) { setInitialFen(cached.initialFen); setMoves(cached.moves); setProgress(100); return; }
+      const bookPromise = loadOpeningBook();
+      if (cached) {
+        const book = await bookPromise;
+        if (run !== runRef.current) return;
+        setInitialFen(cached.initialFen); setMoves(markBookMoves(cached.moves,cached.initialFen,book)); setProgress(100); return;
+      }
       const gameChess = new Chess();
       gameChess.loadPgn(game.pgn);
       const history = gameChess.history({ verbose: true });
       const firstFen = history[0]?.before || new Chess().fen();
       setInitialFen(firstFen);
       if (!history.length) throw new Error('empty');
-      worker = new Worker('/stockfish/stockfish-19-single.js');
-      workerRef.current = worker;
-      const engine = worker;
-      await new Promise<void>((resolve,reject) => {
-        const timer = setTimeout(() => reject(new Error('startup')),90000);
-        engine.onmessage = event => {
-          if (String(event.data).includes('uciok')) { clearTimeout(timer); resolve(); }
-        };
-        engine.onerror = () => { clearTimeout(timer); reject(new Error('startup')); };
-        engine.postMessage('uci');
-      });
-      const evaluate = (fen: string) => new Promise<{score:number;best:string}>((resolve,reject) => {
+      setProgress(1);
+      const startEngine = async (): Promise<Worker> => {
+        for (let attempt=0;attempt<2;attempt++) {
+          if (run !== runRef.current) throw new Error('cancelled');
+          const candidate = new Worker('/stockfish/stockfish-19-single.js');
+          worker = candidate; workerRef.current = candidate;
+          try {
+            await new Promise<void>((resolve,reject) => {
+              const channel = new MessageChannel();
+              const timer = setTimeout(() => finish(new Error('startup')),150000);
+              const finish = (error?: Error) => {
+                clearTimeout(timer); channel.port1.close(); cancelRef.current = null;
+                if (error) reject(error); else resolve();
+              };
+              cancelRef.current = () => finish(new Error('cancelled'));
+              channel.port1.onmessage = event => {
+                const percent = Number(event.data?.percent);
+                if (run === runRef.current && Number.isFinite(percent)) setProgress(Math.round(Math.min(1,percent)*5));
+              };
+              candidate.onmessage = event => {
+                if (String(event.data).includes('uciok')) finish();
+              };
+              candidate.onerror = () => finish(new Error('startup'));
+              candidate.postMessage({progressPort:channel.port2},[channel.port2]);
+              candidate.postMessage('uci');
+            });
+            return candidate;
+          } catch (error) {
+            candidate.terminate();
+            if (attempt === 1 || run !== runRef.current) throw error;
+          }
+        }
+        throw new Error('startup');
+      };
+      let engine = await startEngine();
+      setPhase('analyzing'); setProgress(5);
+      const evaluateOnce = (fen: string) => new Promise<{score:number;best:string}>((resolve,reject) => {
         let score = 0;
-        const timer = setTimeout(() => reject(new Error('timeout')),60000);
+        const timer = setTimeout(() => finish(new Error('timeout')),60000);
+        const finish = (error?: Error, best = '') => {
+          clearTimeout(timer); cancelRef.current = null;
+          if (error) reject(error); else resolve({score,best});
+        };
+        cancelRef.current = () => finish(new Error('cancelled'));
         engine.onmessage = event => {
           const line = String(event.data);
           const cp = line.match(/\bscore cp (-?\d+)/);
           const mate = line.match(/\bscore mate (-?\d+)/);
           if (cp) score = Number(cp[1]);
           if (mate) score = Number(mate[1]) > 0 ? 10000 : -10000;
-          if (line.startsWith('bestmove')) {
-            clearTimeout(timer); resolve({ score, best: line.split(/\s+/)[1] || '' });
-          }
+          if (line.startsWith('bestmove')) finish(undefined,line.split(/\s+/)[1] || '');
         };
-        engine.onerror = () => { clearTimeout(timer); reject(new Error('engine')); };
+        engine.onerror = () => finish(new Error('engine'));
         engine.postMessage('position fen ' + fen);
         engine.postMessage('go depth 16 movetime 1000');
       });
+      const evaluate = async (fen: string) => {
+        try { return await evaluateOnce(fen); }
+        catch (error) {
+          if (run !== runRef.current) throw error;
+          engine.terminate(); engine = await startEngine();
+          return evaluateOnce(fen);
+        }
+      };
       const scored: ReviewMove[] = [];
       let before = await evaluate(firstFen);
       for (const move of history) {
@@ -206,17 +251,20 @@ export default function ChessStatsPanel({ language }: { language: Language; role
           whiteChance: winChance(afterWhite)
         });
         before = after;
-        setProgress(Math.round(scored.length / history.length * 100));
+        setProgress(5 + Math.floor(scored.length / history.length * 95));
       }
       if (run === runRef.current) {
-        setMoves(scored);
-        const persisted = await saveReview({id:game.id,game,viewer:player,moves:scored,initialFen:firstFen});
+        const book = await bookPromise;
+        if (run !== runRef.current) return;
+        const reviewed = markBookMoves(scored,firstFen,book);
+        setMoves(reviewed);
+        const persisted = await saveReview({id:game.id,game,viewer:player,moves:reviewed,initialFen:firstFen});
         if (run === runRef.current) { setCacheWarning(!persisted); setSaved(await savedReviews()); }
       }
     } catch {
       if (run === runRef.current) setError(pl ? 'Nie udało się ukończyć analizy. Spróbuj ponownie.' : 'Analysis could not be completed. Please try again.');
     } finally {
-      worker?.terminate();
+      cancelRef.current = null; (worker as Worker | null)?.terminate();
       if (workerRef.current === worker) workerRef.current = null;
       if (run === runRef.current) setAnalyzing(false);
     }
@@ -297,7 +345,7 @@ export default function ChessStatsPanel({ language }: { language: Language; role
             </div>
           </div>
           <div className="review-overview-action">
-            {analyzing && <div className="review-progress"><span>{pl?'Analizuję partię':'Analyzing game'} · {progress}%</span><progress max={100} value={progress}/></div>}
+            {analyzing && <div className="review-progress"><span>{phase === 'loading' ? (pl?'Ładowanie silnika':'Loading engine') : (pl?'Analizuję partię':'Analyzing game')} · {progress}%</span><progress max={100} value={progress}/></div>}
             {cacheWarning && <p className="chess-error">{pl?'Nie udało się zapisać analizy na tym urządzeniu.':'Could not save this review on this device.'}</p>}
             {error && <div className="chess-error" role="alert">{error} <button className="outline-btn" onClick={() => void analyze(selected,viewer)}><RotateCcw size={15}/>{pl?'Ponów':'Retry'}</button></div>}
             <button className="primary-btn" disabled={analyzing || !moves.length} onClick={() => {setStarted(true);setIndex(-1);}}>{pl?'Rozpocznij analizę':'Start review'}</button>

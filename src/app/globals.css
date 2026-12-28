@@ -512,3 +512,8 @@ body[data-game="tft"]{--accent:#c29aff;--accent-soft:rgba(194,154,255,.13)}
  .review-move-list{max-height:32vh}
  .review-list-header{flex-wrap:wrap}
 }
+
+/* The chess page uses its own sections without the shared dashboard frame. */
+.app-only .dashboard.chess-dashboard{display:contents!important}
+.chess-panel .chess-head{border:0;border-radius:0;background:transparent;padding:0 0 4px}
+.app-close-dialog h2{margin-top:0}

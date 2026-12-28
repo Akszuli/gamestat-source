@@ -11,13 +11,15 @@ export function playMoveCue(kind: MoveCue): void {
     if (!Context) return;
     audioContext ??= new Context();
     const context = audioContext;
-    soundLimiter ??= context.createDynamicsCompressor();
-    soundLimiter.threshold.setValueAtTime(-8, context.currentTime);
-    soundLimiter.knee.setValueAtTime(3, context.currentTime);
-    soundLimiter.ratio.setValueAtTime(12, context.currentTime);
-    soundLimiter.attack.setValueAtTime(0.003, context.currentTime);
-    soundLimiter.release.setValueAtTime(0.12, context.currentTime);
-    soundLimiter.connect(context.destination);
+    if (!soundLimiter) {
+      soundLimiter = context.createDynamicsCompressor();
+      soundLimiter.threshold.setValueAtTime(-8, context.currentTime);
+      soundLimiter.knee.setValueAtTime(3, context.currentTime);
+      soundLimiter.ratio.setValueAtTime(12, context.currentTime);
+      soundLimiter.attack.setValueAtTime(0.003, context.currentTime);
+      soundLimiter.release.setValueAtTime(0.12, context.currentTime);
+      soundLimiter.connect(context.destination);
+    }
     void context.resume().then(() => {
       const now = context.currentTime;
       const patterns: Record<MoveCue, { notes: number[]; wave: OscillatorType; volume: number; gap: number; length: number }> = {

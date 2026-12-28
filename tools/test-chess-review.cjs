@@ -27,12 +27,30 @@ const sample = [
   {color:'w',quality:'mistake',accuracy:50,ply:8}
 ];
 assert.equal(review.sideAccuracy(sample,'w'),80);
-assert.equal(review.qualityPerformance(sample,'w',1000,1000),Math.round(1000+(80-(50+200*.02))*32));
-for (const [caps,elo] of [[60,1120],[70,1440]]) {
-  assert.equal(review.qualityPerformance([{color:'w',quality:'best',accuracy:caps,ply:6}],'w',800,800),elo);
-}
-const bonus = [{color:'w',quality:'brilliant',accuracy:100,ply:6}];
-assert.equal(review.qualityPerformance(bonus,'w',3000,3000),3342);
+assert.equal(review.qualityPerformance(sample,'w',1000,1000,'1/2-1/2'),Math.round(1000+(80-(64+1000/125))*26));
+const gameMoves = [{color:'w',quality:'best',accuracy:70.4,ply:6}];
+assert.equal(review.qualityPerformance(gameMoves,'w',819,819,'1-0'),860);
+assert.equal(review.qualityPerformance(gameMoves,'w',819,819,'0-1'),770);
+assert.equal(review.qualityPerformance(gameMoves,'w',819,819,'1/2-1/2'),815);
+assert.equal(review.qualityPerformance([{...gameMoves[0],quality:'brilliant'}],'w',819,819,'1-0'),1010);
+const before = '4k3/8/8/8/8/2q5/1R6/7K w - - 0 1';
+const sacrifice = new Chess(before);
+sacrifice.move('Rb3');
+assert.equal(isSacrifice(before,sacrifice.fen(),'c3b3','w','b3'),true);
+assert.equal(isSacrifice(before,sacrifice.fen(),'c3d3','w','b3'),false);
+const tradeFen = '4k3/8/8/8/8/2p5/1P6/2R4K w - - 0 1';
+const trade = new Chess(tradeFen);
+trade.move('Rxc3');
+assert.equal(isSacrifice(tradeFen,trade.fen(),'','w','c3'),false);
+// Capturing another piece or declining a capture is not a sacrifice of the moved piece.
+assert.equal(isSacrifice(
+  '1r1qr1k1/p4p1p/5bp1/4p3/2pNR3/1P3P1P/P4P2/R2Q2K1 w - - 0 19',
+  '1r1qr1k1/p4p1p/2N2bp1/4p3/2p1R3/1P3P1P/P4P2/R2Q2K1 b - - 1 19',
+  'd8d1','w','c6'),false);
+assert.equal(isSacrifice(
+  '4r1k1/p6p/1r3pp1/4b3/2p1R3/1P3P1P/P4P2/4R1K1 w - - 0 23',
+  '4r1k1/p6p/1r3pp1/4b3/2p1RP2/1P5P/P4P2/4R1K1 b - - 0 23',
+  'e5c3','w','f4'),false);
 const {markBookMoves} = require('../src/lib/chess-openings.ts');
 const book = require('../public/chess-opening-positions.json');
 const opening = new Chess();

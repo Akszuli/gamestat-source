@@ -42,7 +42,7 @@ export function moveAccuracy(before: number, after: number): number {
 
 export function classifyMove(before: number, after: number, played: string, best: string, second: number | null, sacrifice: boolean): Quality {
   const drop = played === best ? 0 : winDiff(before, after);
-  if (played === best && sacrifice && second !== null && before - second >= 180 &&
+  if (played === best && sacrifice && winDiff(before,after) <= 1 && second !== null && before - second >= 180 &&
       drop <= 1 && before >= -150 && before <= 450) return 'brilliant';
   if (played === best && second !== null && before - second >= 180 && before >= -150 && before <= 450) return 'great';
   if (played === best) return 'best';
@@ -73,19 +73,20 @@ export function sideAccuracy(moves: ReviewMove[], color: Color): number | null {
   return caps === null ? null : Math.round(caps * 10) / 10;
 }
 
-export function ratingBreakdown(moves: ReviewMove[], color: Color, whiteRating: number, blackRating: number) {
+export function ratingBreakdown(moves: ReviewMove[], color: Color, whiteRating: number, blackRating: number, result: string) {
   const caps = weightedCaps(moves, color);
-  const own = color === 'w' ? whiteRating : blackRating;
-  const opponent = color === 'w' ? blackRating : whiteRating;
-  if (caps === null || !Number.isFinite(own) || !Number.isFinite(opponent) || own <= 0 || opponent <= 0) return null;
-  const base = 0.65 * own + 0.35 * opponent;
-  const expected = 50 + (base - 800) * 0.02;
-  const baseElo = Math.max(100, Math.min(3200, base + (caps - expected) * 32));
+  if (caps === null || !Number.isFinite(whiteRating) || !Number.isFinite(blackRating) || whiteRating <= 0 || blackRating <= 0) return null;
+  const base = (whiteRating + blackRating) / 2;
+  const expected = 64 + base / 125;
+  const won = (result === '1-0' && color === 'w') || (result === '0-1' && color === 'b');
+  const lost = (result === '1-0' && color === 'b') || (result === '0-1' && color === 'w');
+  const outcomeBonus = won ? 45 : lost ? -45 : 0;
+  const baseElo = Math.max(100, Math.min(3200, base + (caps - expected) * 26 + outcomeBonus));
   const brilliant = moves.filter(m => m.color === color && m.quality === 'brilliant').length;
   const finalElo = Math.round(baseElo + Math.min(brilliant * 150, 400));
   return { caps, baseElo, brilliant, finalElo };
 }
 
-export function qualityPerformance(moves: ReviewMove[], color: Color, whiteRating: number, blackRating: number): number | null {
-  return ratingBreakdown(moves,color,whiteRating,blackRating)?.finalElo ?? null;
+export function qualityPerformance(moves: ReviewMove[], color: Color, whiteRating: number, blackRating: number, result: string): number | null {
+  return ratingBreakdown(moves,color,whiteRating,blackRating,result)?.finalElo ?? null;
 }

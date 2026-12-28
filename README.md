@@ -40,9 +40,9 @@ Testy lokalne nie zastępują testu płatności w trybie testowym Stripe ani tes
 
 ## Wydania
 
-Ustaw wersję w `desktop/package.json` i pliku blokady zależności. W ustawieniach repozytorium dodaj zmienne Actions `NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY` i opcjonalnie `NEXT_PUBLIC_DEMO_API_URL`. Wypchnięcie taga zgodnego z wersją, np. `v1.0.38`, uruchamia budowanie na Windows. Wydanie zawiera instalator i `SHA256SUMS.txt`. Publiczne repozytorium otrzymuje również poświadczenie pochodzenia artefaktu GitHub Actions.
+Ustaw wersję w `desktop/package.json` i pliku blokady zależności. W ustawieniach repozytorium dodaj zmienne Actions `NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY` i opcjonalnie `NEXT_PUBLIC_DEMO_API_URL`. Wypchnięcie taga zgodnego z wersją, np. `v1.0.39`, uruchamia budowanie na Windows. Wydanie zawiera instalator i `SHA256SUMS.txt`. Publiczne repozytorium otrzymuje również poświadczenie pochodzenia artefaktu GitHub Actions.
 
-Po pobraniu porównaj wynik polecenia PowerShell `Get-FileHash .\gamestats-setup-1.0.38.exe -Algorithm SHA256` z plikiem sum z tego samego wydania. Jeśli masz GitHub CLI, możesz też użyć `gh attestation verify .\gamestats-setup-1.0.38.exe --repo Akszuli/gamestat-source`. Suma potwierdza zgodność pliku z opublikowaną wartością, a poświadczenie wiąże artefakt z procesem budowania.
+Po pobraniu porównaj wynik polecenia PowerShell `Get-FileHash .\gamestats-setup-1.0.39.exe -Algorithm SHA256` z plikiem sum z tego samego wydania. Jeśli masz GitHub CLI, możesz też użyć `gh attestation verify .\gamestats-setup-1.0.39.exe --repo Akszuli/gamestat-source`. Suma potwierdza zgodność pliku z opublikowaną wartością, a poświadczenie wiąże artefakt z procesem budowania.
 
 ## Prywatność i bezpieczeństwo
 

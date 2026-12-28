@@ -17,23 +17,26 @@ import { moduleCopy } from '../lib/module-copy';
 import { preferredLanguage, refreshNavigate, readDisplay } from '../lib/preferences';
 import SettingsDialog from '../components/SettingsDialog';
 import GameMark from '../components/GameMark';
+import ChessStatsPanel from '../components/ChessStatsPanel';
 import AccountActions from '../components/AccountActions';
 import { readPremiumDetails } from '../lib/account-billing';
 import { startInstallerDownload } from '../lib/downloads';
 
-type GameId = 'cs' | 'lol' | 'val' | 'cr' | 'tft';
+type GameId = 'cs' | 'lol' | 'val' | 'cr' | 'tft' | 'chess';
 const games: { id: GameId; name: string; short: string; symbol: string; premium?: boolean }[] = [
   { id: 'cs', name: 'Counter-Strike 2', short: 'Counter-Strike 2', symbol: 'CS' },
   { id: 'lol', name: 'League of Legends', short: 'League of Legends', symbol: 'L' },
   { id: 'val', name: 'Valorant', short: 'Valorant', symbol: 'V' },
   { id: 'cr', name: 'Clash Royale', short: 'Clash Royale', symbol: 'CR' },
   { id: 'tft', name: 'Teamfight Tactics', short: 'Teamfight Tactics', symbol: 'TFT', premium: true },
+  { id: 'chess', name: 'Chess.com', short: 'Chess.com', symbol: '♟' },
 ];
 const featureGames = [
   { id: 'cs', title: 'Counter-Strike 2', code: 'CS2' },
   { id: 'lol', title: 'League of Legends', code: 'LOL' },
   { id: 'val', title: 'Valorant', code: 'VAL' },
   { id: 'cr', title: 'Clash Royale', code: 'CR' },
+  { id: 'chess', title: 'Chess.com', code: 'CHESS' },
 ] as const;
 export default function Home() {
   const [game, setGame] = useState<GameId>('cs');
@@ -247,7 +250,7 @@ export default function Home() {
       <div className="demo-head"><div><h2>{moduleCopy[language].title}</h2></div><p>{h('panelHint')}</p></div>
       <div className="dashboard">
         <div className="game-tabs" role="tablist" aria-label={h('chooseGame')}>{games.map(g=><button key={g.id} role="tab" aria-selected={game===g.id} className={`game-tab ${game===g.id?'active':''}`} onClick={()=>chooseGame(g.id)}><span className="game-icon"><GameMark game={g.id}/></span><span className="tab-long">{g.name}</span>{g.premium&&<><span className="premium-tag">PREMIUM</span><LockKeyhole size={11}/></>}</button>)}</div>
-        {game==='tft' ? <div className="premium-screen"><div className="crown"><Crown size={20}/></div><h3>{h('tftTitle')}</h3><p>{h('tftBody')}</p><button className="primary-btn" onClick={buyPremium}>{h('tftButton')}</button></div> : <DisconnectedGamePanel game={game} onConnect={()=>connectGame(game)} language={language} staticPreview/>}
+        {game==='chess' ? <ChessStatsPanel language={language} role="player"/> : game==='tft' ? <div className="premium-screen"><div className="crown"><Crown size={20}/></div><h3>{h('tftTitle')}</h3><p>{h('tftBody')}</p><button className="primary-btn" onClick={buyPremium}>{h('tftButton')}</button></div> : <DisconnectedGamePanel game={game} onConnect={()=>connectGame(game)} language={language} staticPreview/>}
       </div>
     </section>
     <section className="pricing shell" id="plany"><div className="section-head"><div><h2>{h('plansTitle')}</h2></div><p>{h('plansHint')}</p></div><div className="plans">

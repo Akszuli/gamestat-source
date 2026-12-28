@@ -11,6 +11,7 @@ import GameMark from '../../components/GameMark';
 import { preferredLanguage, refreshNavigate, readDisplay } from '../../lib/preferences';
 import AdminDirectory from '../../components/AdminDirectory';
 import Cs2StatsPanel from '../../components/Cs2StatsPanel';
+import ChessStatsPanel from '../../components/ChessStatsPanel';
 import RoleBadge, { type AccountRole } from '../../components/RoleBadge';
 import PremiumModal from '../../components/PremiumModal';
 import SubscriptionSettings from '../../components/SubscriptionSettings';
@@ -21,13 +22,14 @@ import { readPremiumDetails } from '../../lib/account-billing';
 import { startInstallerDownload } from '../../lib/downloads';
 import { detectLanguage, languageNames, translate, type Language } from '../../lib/i18n';
 
-type GameId = 'cs' | 'lol' | 'val' | 'cr' | 'tft';
+type GameId = 'cs' | 'lol' | 'val' | 'cr' | 'tft' | 'chess';
 const games: {id:GameId;name:string;mark:string;premium?:boolean}[] = [
   {id:'cs',name:'Counter-Strike 2',mark:'CS'},
   {id:'lol',name:'League of Legends',mark:'LoL'},
   {id:'val',name:'Valorant',mark:'V'},
   {id:'cr',name:'Clash Royale',mark:'CR'},
   {id:'tft',name:'Teamfight Tactics',mark:'TFT',premium:true},
+  {id:'chess',name:'Chess.com',mark:'♟'},
 ];
 
 export default function StatisticsApp(){
@@ -230,7 +232,7 @@ export default function StatisticsApp(){
   const staffLabels:Record<Language,string>={en:'Admin',pl:'Admin',de:'Admin',fr:'Admin',es:'Admin',it:'Admin',ru:'Админ'};
   const premiumLabels:Record<Language,{activate:string;active:string}>={en:{activate:'Activate Premium',active:'Premium active'},pl:{activate:'Aktywuj Premium',active:'Premium aktywne'},de:{activate:'Premium aktivieren',active:'Premium aktiv'},fr:{activate:'Activer Premium',active:'Premium actif'},es:{activate:'Activar Premium',active:'Premium activo'},it:{activate:'Attiva Premium',active:'Premium attivo'},ru:{activate:'Активировать Premium',active:'Premium активен'}};
   const settingsDialog=settingsOpen?<SettingsDialog language={language} onLanguage={setLanguage} brightness={brightness} onBrightness={setBrightness} scale={uiScale} onScale={setUiScale} onClose={()=>setSettingsOpen(false)}>
-    {authUser&&accountRole!=='player'&&<div className="settings-role-version"><span>Version 1.0.19</span><RoleBadge role={accountRole} language={language}/></div>}
+    {authUser&&accountRole!=='player'&&<div className="settings-role-version"><span>Version 1.0.20</span><RoleBadge role={accountRole} language={language}/></div>}
     {authUser&&['admin','head_admin','owner'].includes(accountRole)&&<button className="outline-btn settings-admin" onClick={()=>{setSettingsOpen(false);setStaffView(true);window.history.pushState({},'',`${window.location.pathname}?view=staff`);}}>{staffLabels[language]}</button>}
     {authUser&&<SubscriptionSettings language={language}/>}
     {authUser&&<AccountActions language={language} onLogout={()=>void logout()} onChanged={()=>refreshNavigate('/app/')}/>}
@@ -256,14 +258,14 @@ export default function StatisticsApp(){
       {!desktopApp&&<a className="auth-back" href="/">{t('back')}</a>}
     </section>
   </main>;
-  if(staffView) return <main className={`app-only theme-${game} ${desktopApp?'desktop-mode':''}`} style={{'--ui-scale':uiScale/100,filter:`brightness(${brightness}%)`} as CSSProperties}><section className="app-body staff-body"><div className="staff-role-current"><span>Version 1.0.19</span><RoleBadge role={accountRole} language={language}/></div><AdminDirectory role={accountRole} language={language} onBack={()=>{setStaffView(false);window.history.pushState({},'',window.location.pathname);}}/></section>{settingsDialog}</main>;
+  if(staffView) return <main className={`app-only theme-${game} ${desktopApp?'desktop-mode':''}`} style={{'--ui-scale':uiScale/100,filter:`brightness(${brightness}%)`} as CSSProperties}><section className="app-body staff-body"><div className="staff-role-current"><span>Version 1.0.20</span><RoleBadge role={accountRole} language={language}/></div><AdminDirectory role={accountRole} language={language} onBack={()=>{setStaffView(false);window.history.pushState({},'',window.location.pathname);}}/></section>{settingsDialog}</main>;
   return <main className={`app-only theme-${game} ${desktopApp?'desktop-mode':''}`} style={{'--ui-scale':uiScale/100,filter:`brightness(${brightness}%)`} as CSSProperties}>
     <header id="app-topbar" className={`app-topbar ${desktopApp?'desktop-app-topbar':''}`}><a className="brand" href={desktopApp?'#app-topbar':'/'} onClick={event=>{if(window.gameStatsDesktop){event.preventDefault();window.scrollTo({top:0,behavior:'smooth'});}}} aria-label="gamestat.eu"><BrandLogo/>gamestat.eu</a>{!desktopApp&&<LanguagePicker language={language} onChange={setLanguage}/>}<div className="app-top-actions"><AccountConnection language={language} status={connection.status} retry={connection.retry}/>{authUser.email&&<span className="app-account-state" title={authUser.email}>{authUser.email}</span>}<button className="premium-activate" onClick={openPremium}>{accountRole==='premium'||['admin','head_admin','owner'].includes(accountRole)?premiumLabels[language].active:premiumLabels[language].activate}</button><button className="outline-btn icon-action" aria-label={t('settings')} title={t('settings')} onClick={()=>setSettingsOpen(true)}><SettingsIcon size={18}/></button>{!desktopApp&&<button className="outline-btn icon-action" aria-label={t('install')} title={t('install')} onClick={install}><Download size={18}/></button>}</div></header>
     <section className="app-body">
       {desktopApp&&<div className="desktop-game-switch">{gameSwitch}</div>}{!desktopApp&&<div className="browser-game-switch">{gameSwitch}</div>}
       <div className="app-heading"><div><div className="section-kicker">{activeGame.name.toUpperCase()}</div><h1>{activeGame.name}</h1></div></div>
       <div className="dashboard app-dashboard">
-        {game==='cs'?<Cs2StatsPanel language={language} role={accountRole}/>:game==='tft'?<div className="premium-screen"><div className="section-kicker">TEAMFIGHT TACTICS</div><h3>{t('tftTitle')}</h3><p>{t('tftBody')}</p><button className="outline-btn" onClick={connect}>{t('connect',{provider:'Riot ID'})}</button></div>:<DisconnectedGamePanel game={game} onConnect={connect} language={language}/>}
+        {game==='cs'?<Cs2StatsPanel language={language} role={accountRole}/>:game==='chess'?<ChessStatsPanel language={language} role={accountRole}/>:game==='tft'?<div className="premium-screen"><div className="section-kicker">TEAMFIGHT TACTICS</div><h3>{t('tftTitle')}</h3><p>{t('tftBody')}</p><button className="outline-btn" onClick={connect}>{t('connect',{provider:'Riot ID'})}</button></div>:<DisconnectedGamePanel game={game} onConnect={connect} language={language}/>}
       </div>
     </section>
     <footer className="app-legal">{t('legal')} <a href="https://supercell.com/en/fan-content-policy/" target="_blank" rel="noreferrer">{t('policy')}</a>.</footer>

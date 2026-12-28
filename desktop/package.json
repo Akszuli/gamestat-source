@@ -1,6 +1,6 @@
 {
   "name": "gamestats-eu-desktop",
-  "version": "1.0.19",
+  "version": "1.0.20",
   "private": true,
   "description": "Standalone desktop panel for gamestats.eu",
   "author": "gamestats.eu",
@@ -49,6 +49,10 @@
       {
         "from": "../desktop-parser-dist/gamestats-parser.exe",
         "to": "gamestats-parser.exe"
+      },
+      {
+        "from": "../public/stockfish",
+        "to": "stockfish"
       },
       {
         "from": "node_modules/@akiver/boiler-writter/dist/bin/win32-x64",

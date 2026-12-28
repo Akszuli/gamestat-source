@@ -9,14 +9,17 @@
     "build": "next build",
     "start": "next start --hostname 0.0.0.0",
     "desktop:dev": "npm run build && npm --prefix desktop install && npm --prefix desktop start",
-    "desktop:dist": "npm run build && npm --prefix desktop install && npm --prefix desktop run dist"
+    "desktop:dist": "npm run build && npm --prefix desktop install && npm --prefix desktop run dist",
+    "prebuild": "node tools/copy-stockfish.mjs"
   },
   "dependencies": {
     "@supabase/supabase-js": "^2.121.0",
+    "chess.js": "1.4.0",
     "lucide-react": "^0.468.0",
     "next": "^15.1.6",
     "react": "^19.0.0",
-    "react-dom": "^19.0.0"
+    "react-dom": "^19.0.0",
+    "stockfish": "19.0.2"
   },
   "devDependencies": {
     "@types/node": "^22.10.5",

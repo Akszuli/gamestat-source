@@ -300,6 +300,23 @@ function startGsiReceiver() {
   try { token = fs.readFileSync(tokenPath, 'utf8').trim(); } catch { return; }
   if (localServer) return;
   localServer = http.createServer((request, response) => {
+    const engineFiles = {
+      '/stockfish/stockfish-19-lite-single.js': ['stockfish-19-lite-single.js', 'text/javascript; charset=utf-8'],
+      '/stockfish/stockfish-19-lite-single.wasm': ['stockfish-19-lite-single.wasm', 'application/wasm'],
+    };
+    const engineAsset = engineFiles[request.url];
+    if (engineAsset && (request.method === 'GET' || request.method === 'HEAD')) {
+      const origin = request.headers.origin;
+      if (origin && !['https://gamestat.eu', 'http://localhost:3000'].includes(origin)) { response.writeHead(403).end(); return; }
+      const filePath = app.isPackaged
+        ? path.join(process.resourcesPath, 'stockfish', engineAsset[0])
+        : path.join(__dirname, '..', '..', 'public', 'stockfish', engineAsset[0]);
+      if (!fs.existsSync(filePath)) { response.writeHead(404).end(); return; }
+      response.writeHead(200, { 'Access-Control-Allow-Origin': origin || 'https://gamestat.eu', 'Cross-Origin-Resource-Policy': 'cross-origin', 'Content-Type': engineAsset[1], 'Cache-Control': 'public, max-age=31536000, immutable' });
+      if (request.method === 'HEAD') { response.end(); return; }
+      fs.createReadStream(filePath).pipe(response);
+      return;
+    }
     if (request.method !== 'POST' || request.url !== '/') { response.writeHead(404).end(); return; }
     let body = '';
     request.setEncoding('utf8');

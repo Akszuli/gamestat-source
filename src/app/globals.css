@@ -627,7 +627,9 @@ body[data-game="tft"]{--accent:#c29aff;--accent-soft:rgba(194,154,255,.13)}
 .review-board-stage{grid-column:2;grid-row:1;min-width:0}
 .review-board{width:100%;height:auto}
 .review-navigation{grid-column:2;grid-row:2;margin-top:12px}
-.chess-piece-image{width:88%;height:88%;justify-self:center;align-self:center}
+.chess-piece-image{width:72%;height:72%;justify-self:center;align-self:center}
+.review-shell:has(.review-playback){display:grid;align-content:center;min-height:100dvh}
+.review-playback{align-self:center}
 .chess-square.last.move-book{background:#d9b48d}
 .chess-square.last.move-brilliant{background:#43c7b5}
 .chess-square.last.move-great{background:#68a9e8}
@@ -643,7 +645,7 @@ body[data-game="tft"]{--accent:#c29aff;--accent-soft:rgba(194,154,255,.13)}
 .review-captured-pieces img{width:13px;height:13px;object-fit:contain}
 .review-material-row>b{flex:none;color:#aab3ba;font-size:10px;font-variant-numeric:tabular-nums}
 .review-material-row>b.material-positive{color:#8ed068}
-@media(max-width:760px){.review-playback{width:100%;grid-template-columns:minmax(0,1fr);gap:18px}.review-board-wrap{max-width:min(100%,calc(72vh + 150px));margin:auto;grid-template-columns:minmax(112px,138px) minmax(0,1fr)}.review-navigation{grid-column:2;grid-row:2}.review-sidebar{height:auto;min-height:0}}
+@media(max-width:760px){.review-shell:has(.review-playback){align-content:start;padding-top:54px}.review-playback{width:100%;grid-template-columns:minmax(0,1fr);gap:18px}.review-board-wrap{max-width:min(100%,calc(72vh + 150px));margin:auto;grid-template-columns:minmax(112px,138px) minmax(0,1fr)}.review-navigation{grid-column:2;grid-row:2}.review-sidebar{height:auto;min-height:0}}
 @media(max-width:500px){.review-board-wrap{grid-template-columns:minmax(78px,96px) minmax(0,1fr);gap:5px}.review-material-row{gap:3px}.review-captured-pieces img{width:11px;height:11px}}
 
 /* The public Chess.com showcase has a single intentional card edge; the tabs remain outside it. */

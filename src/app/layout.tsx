@@ -11,21 +11,20 @@ export const metadata: Metadata = {
     description: 'One app for all your competitive games. Whether you’re grinding CS2, League of Legends, Valorant, Chess.com, Clash Royale, or TFT, gamestat.eu turns your raw match history into clear, actionable insights. Monitor your progress over time, see what actually works, and uncover areas to improve, all in one place, starting completely free.',
     type: 'website',
     url: 'https://gamestat.eu',
-    images: [{ url: '/share-preview-v4.png', width: 512, height: 512, alt: 'gamestat.eu logo' }],
+    images: [{ url: '/icon-192.png', width: 192, height: 192, alt: 'gamestat.eu logo' }],
   },
   twitter: {
     card: 'summary',
     title: 'gamestat.eu — One app for all your competitive games',
     description: 'One app for all your competitive games. Track your progress, see what works, and find new ways to improve.',
-    images: ['/share-preview-v4.png'],
+    images: ['/icon-192.png'],
   },
   manifest: '/manifest.json',
   applicationName: 'gamestat.eu',
   icons: {
     icon: [
       { url: '/icon.svg', type: 'image/svg+xml' },
-      { url: '/icon-192.png', sizes: '192x192', type: 'image/png' },
-      { url: '/icon-512.png', sizes: '512x512', type: 'image/png' },
+      { url: '/search-favicon-96.png', sizes: '96x96', type: 'image/png' },
     ],
     shortcut: '/icon.svg',
     apple: '/icon-192.png',
@@ -40,7 +39,7 @@ export default function RootLayout({ children }: Readonly<{ children: React.Reac
       '@type': 'Organization',
       name: 'gamestat.eu',
       url: 'https://gamestat.eu/',
-      logo: 'https://gamestat.eu/share-preview-v4.png',
+      logo: 'https://gamestat.eu/icon-512.png',
     })}} />
     <script dangerouslySetInnerHTML={{__html: `try{document.documentElement.classList.add('refresh-loading');document.documentElement.dataset.refreshStart=String(performance.now());setTimeout(function(){document.documentElement.classList.remove('refresh-loading')},8000)}catch(e){}`}} />
   </head><body><RefreshScreen/>{children}</body></html>;

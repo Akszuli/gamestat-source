@@ -657,6 +657,10 @@ body[data-game="tft"]{--accent:#c29aff;--accent-soft:rgba(194,154,255,.13)}
 @media(max-width:980px){.review-shell:has(.review-playback){align-content:start;padding-top:54px}.review-playback{width:100%;grid-template-columns:minmax(0,1fr);gap:18px}.review-board-wrap{max-width:min(100%,calc(72vh + 150px));margin:auto;grid-template-columns:minmax(112px,138px) minmax(0,1fr)}.review-navigation{grid-column:2;grid-row:2}.review-sidebar{height:auto;min-height:0}}
 @media(max-width:500px){.review-board-wrap{grid-template-columns:minmax(78px,96px) minmax(0,1fr);gap:5px}.review-material-row{gap:3px}.review-captured-pieces img{width:11px;height:11px}}
 
+/* Keep edge-piece artwork outside any accidental paint/clip boundary. */
+.review-shell:has(.review-playback),.review-playback,.review-board-column,.review-board-wrap,.review-board-stage,.review-board,.review-board>.chess-square,.review-board .chess-piece-image{overflow:visible!important;clip-path:none!important;contain:none!important;mask:none!important}
+.review-board .chess-piece-image{position:relative;z-index:1;width:100%;height:100%;max-width:none;max-height:none;object-fit:contain;object-position:center}
+
 /* The public Chess.com showcase has a single intentional card edge; the tabs remain outside it. */
 .demo-wrap{scroll-margin-top:92px}
 .dashboard:has(.chess-panel[data-example-only="true"]){overflow:visible;border:0;border-radius:0;background:transparent;box-shadow:none}

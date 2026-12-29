@@ -1,4 +1,4 @@
-const { app, BrowserWindow, shell, ipcMain, Tray, Menu, nativeTheme } = require('electron');
+const { app, BrowserWindow, shell, ipcMain, Tray, Menu, nativeTheme, dialog } = require('electron');
 const path = require('node:path');
 const fs = require('node:fs');
 const os = require('node:os');
@@ -30,6 +30,8 @@ let tray;
 let localServer;
 let allowQuit = false;
 let closeRequestPending = false;
+let closeFallbackTimer;
+let closeFallbackOpen = false;
 let pendingSteamReturn = null;
 let lastGsiAt = null;
 let lastGsiSummary = null;
@@ -44,6 +46,42 @@ const MAX_COMPRESSED_DEMO_BYTES = 750_000_000;
 function isTrustedSender(event) {
   const senderUrl = event.senderFrame?.url ?? '';
   try { return localOrigins.has(new URL(senderUrl).origin); } catch { return false; }
+}
+
+function clearCloseFallback() {
+  if (closeFallbackTimer) clearTimeout(closeFallbackTimer);
+  closeFallbackTimer = null;
+}
+
+function showNativeCloseFallback(window) {
+  if (!closeRequestPending || closeFallbackOpen || !window || window.isDestroyed()) return;
+  closeFallbackOpen = true;
+  void dialog.showMessageBox(window, {
+    type: 'question',
+    title: 'gamestat.eu',
+    message: 'Zamknąć gamestat.eu?',
+    detail: 'Aplikacja może działać w tle. Zamknięcie całkowicie zakończy synchronizację i proces aplikacji.',
+    buttons: ['Wróć do aplikacji', 'Zamknij całkowicie'],
+    defaultId: 0,
+    cancelId: 0,
+    noLink: true,
+  }).then(({ response }) => {
+    closeFallbackOpen = false;
+    if (!closeRequestPending) return;
+    closeRequestPending = false;
+    clearCloseFallback();
+    if (response === 1) {
+      allowQuit = true;
+      app.quit();
+    } else {
+      showWindow();
+    }
+  }).catch(() => {
+    closeFallbackOpen = false;
+    closeRequestPending = false;
+    clearCloseFallback();
+    showWindow();
+  });
 }
 
 function readSteamPath() {
@@ -492,19 +530,27 @@ function startMainWindow() {
   window.on('close',event=>{
     if(allowQuit)return;
     event.preventDefault();
-    if(!startupReady || closeRequestPending)return;
+    if(closeRequestPending)return;
     closeRequestPending=true;
     window.show();
     window.focus();
-    window.webContents.send('gamestats:request-close-confirmation');
+    if (!startupReady || window.webContents.isCrashed()) {
+      showNativeCloseFallback(window);
+      return;
+    }
+    closeFallbackTimer=setTimeout(()=>showNativeCloseFallback(window),2500);
+    try { window.webContents.send('gamestats:request-close-confirmation'); }
+    catch { showNativeCloseFallback(window); }
   });
-  window.on('closed',()=>{if(mainWindow===window)mainWindow=null;});
+  window.webContents.on('render-process-gone',()=>{if(closeRequestPending)showNativeCloseFallback(window);});
+  window.on('closed',()=>{clearCloseFallback();closeRequestPending=false;if(mainWindow===window)mainWindow=null;});
   startupTimer=setTimeout(failStartup,45000);
   window.loadURL(`${websiteOrigin}/app/`).catch(()=>{if(mainWindow===window)failStartup();});
 }
 ipcMain.handle('gamestats:resolve-close-request', (event, shouldQuit) => {
   if (!isTrustedSender(event) || !mainWindow || event.sender !== mainWindow.webContents || !closeRequestPending) return false;
   closeRequestPending = false;
+  clearCloseFallback();
   if (shouldQuit === true) {
     allowQuit = true;
     app.quit();
@@ -512,6 +558,10 @@ ipcMain.handle('gamestats:resolve-close-request', (event, shouldQuit) => {
     showWindow();
   }
   return true;
+});
+ipcMain.on('gamestats:close-confirmation-ready', event => {
+  if (!isTrustedSender(event) || !mainWindow || event.sender !== mainWindow.webContents || !closeRequestPending) return;
+  clearCloseFallback();
 });
 ipcMain.on('gamestats:renderer-ready',event=>{
   if(!mainWindow || event.sender!==mainWindow.webContents || !isTrustedSender(event) || startupFailed)return;

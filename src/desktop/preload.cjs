@@ -26,6 +26,7 @@ contextBridge.exposeInMainWorld('gameStatsDesktop', {
   notifyReady: () => ipcRenderer.send('gamestats:renderer-ready'),
   openWebsiteAuth: (mode) => ipcRenderer.invoke('gamestats:open-website-auth', mode),
   resolveCloseRequest: (shouldQuit) => ipcRenderer.invoke('gamestats:resolve-close-request', shouldQuit),
+  closeConfirmationReady: () => ipcRenderer.send('gamestats:close-confirmation-ready'),
   openSteamAuth: (url) => ipcRenderer.invoke('gamestats:open-steam-auth', url),
   getLocalStatus: () => ipcRenderer.invoke('gamestats:get-local-status'),
   parseLocalReplay: (request) => ipcRenderer.invoke('gamestats:parse-local-replay', request),

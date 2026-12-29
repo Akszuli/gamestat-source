@@ -5,6 +5,7 @@ declare global {
     gameStatsDesktop?: {
       openWebsiteAuth: (mode: 'login' | 'signup') => Promise<void>;
       resolveCloseRequest: (shouldQuit: boolean) => Promise<boolean>;
+      closeConfirmationReady: () => void;
       onCloseRequest: (listener: () => void) => () => void;
       openSteamAuth?: (url: string) => Promise<void>;
       getLocalStatus: () => Promise<{

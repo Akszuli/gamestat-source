@@ -135,6 +135,7 @@ export default function StatisticsApp(){
   },[desktopApp]);
   useEffect(()=>{
     if(!closeConfirmOpen)return;
+    window.gameStatsDesktop?.closeConfirmationReady();
     const onKeyDown=(event:KeyboardEvent)=>{
       if(event.key!=='Escape')return;
       setCloseConfirmOpen(false);

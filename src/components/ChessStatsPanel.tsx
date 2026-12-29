@@ -1,6 +1,6 @@
 'use client';
 
-import { Chess, type Color } from 'chess.js';
+import { Chess, type Color, type Square } from 'chess.js';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { ArrowLeft, ArrowRight, BarChart3, X, RotateCcw, SlidersHorizontal, Crown } from 'lucide-react';
@@ -67,6 +67,7 @@ function moveClocks(pgn: string): string[] {
 }
 
 type ChessProfile={ avatar?: string; title?: string };
+type PieceMotion={id:number;from:string;to:string;color:Color;piece:string;active:boolean};
 const profileRequests=new Map<string,Promise<ChessProfile|null>>();
 function fetchChessProfile(name:string):Promise<ChessProfile|null> {
   const username=name.trim().toLowerCase();
@@ -137,6 +138,7 @@ export default function ChessStatsPanel({ language, role, exampleOnly = false }:
   const [initialFen,setInitialFen] = useState(new Chess().fen());
   const [index,setIndex] = useState(-1);
   const [preview,setPreview] = useState(false);
+  const [pieceMotion,setPieceMotion] = useState<PieceMotion|null>(null);
   const [viewer,setViewer] = useState('');
   const [historyOpen,setHistoryOpen] = useState(false);
   const [draft,setDraft] = useState<ChessFilters>({...emptyChessFilters});
@@ -152,14 +154,33 @@ export default function ChessStatsPanel({ language, role, exampleOnly = false }:
   useEffect(() => { void savedReviews().then(setSaved); }, []);
   const abortRef = useRef<AbortController|null>(null);
   const runRef = useRef(0);
+  const motionIdRef = useRef(0);
   const moveListRef = useRef<HTMLDivElement|null>(null);
   function selectMove(nextIndex:number) {
+    if (Math.abs(nextIndex-index)===1) {
+      const forward=nextIndex>index;
+      const move=forward?moves[nextIndex]:moves[index];
+      const from=forward?move?.from:move?.to;
+      const to=forward?move?.to:move?.from;
+      const targetFen=nextIndex<0?initialFen:moves[nextIndex]?.fen||initialFen;
+      const targetPosition=new Chess(targetFen);
+      const piece=to?targetPosition.get(to as Square):undefined;
+      if (move&&from&&to&&piece) setPieceMotion({id:++motionIdRef.current,from,to,color:piece.color,piece:piece.type,active:false});
+      else setPieceMotion(null);
+    } else setPieceMotion(null);
     setIndex(nextIndex);
     if (nextIndex < 0 || !moves[nextIndex]) return;
     const move=moves[nextIndex];
     const kind=move.mate || move.san.includes('#') ? 'mate' : move.quality==='brilliant' || move.quality==='great' ? move.quality : move.check || move.san.includes('+') ? 'check' : move.castle || /^O-O/.test(move.san) ? 'castle' : move.captured || move.san.includes('x') ? 'capture' : move.quality==='blunder' ? 'blunder' : 'move';
     playMoveCue(kind);
   }
+  useEffect(()=>{
+    if (!pieceMotion) return;
+    const id=pieceMotion.id;
+    const frame=requestAnimationFrame(()=>setPieceMotion(current=>current?.id===id?{...current,active:true}:current));
+    const timer=window.setTimeout(()=>setPieceMotion(current=>current?.id===id?null:current),540);
+    return ()=>{cancelAnimationFrame(frame);window.clearTimeout(timer);};
+  },[pieceMotion?.id]);
   useEffect(() => {
     if (!open || !selected || exampleOnly) return;
     let active=true;
@@ -394,6 +415,14 @@ export default function ChessStatsPanel({ language, role, exampleOnly = false }:
     const squares = new Chess(alternative?.fen || (index < 0 ? initialFen : moves[index]?.fen || initialFen)).board();
     return flipped ? squares.slice().reverse().map(row => row.slice().reverse()) : squares;
   },[index,initialFen,moves,flipped,alternative]);
+  const motionCoordinates = useMemo(()=>{
+    if (!pieceMotion) return null;
+    const cell=(square:string)=>{
+      const file=square.charCodeAt(0)-97,rank=Number(square[1]);
+      return flipped?{row:rank-1,col:7-file}:{row:8-rank,col:file};
+    };
+    return {from:cell(pieceMotion.from),to:cell(pieceMotion.to)};
+  },[pieceMotion,flipped]);
   const fullMoves = Math.ceil(moves.length / 2);
   const evaluation = index < 0 ? whiteEvaluation(moves[0],true) : whiteEvaluation(moves[index],!!alternative);
   const commentary = useMemo(() => index >= 0 && moves[index] && !preview && role !== 'player'
@@ -545,11 +574,14 @@ export default function ChessStatsPanel({ language, role, exampleOnly = false }:
                 const last = alternative || (index >= 0 ? moves[index] : null);
                 const moveQuality:Quality=alternative?'best':index>=0?moves[index].quality:'good';
                 const moveSquare=!!last&&(last.from===square||last.to===square);
-                return <div key={square} title={square} className={'chess-square '+((r+c)%2?'dark':'light')+(moveSquare?' last move-'+moveQuality:'')}>
+                const motionSource=pieceMotion?.active&&pieceMotion.from===square;
+                const motionTarget=pieceMotion?.to===square;
+                return <div key={square} title={square} className={'chess-square '+((r+c)%2?'dark':'light')+(moveSquare?' last move-'+moveQuality:'')+(motionSource?' motion-source':'')+(motionTarget?' motion-target':'')}>
                   {piece && <img className="chess-piece-image" src={'/chess-pieces/v1.0.47/'+piece.color+piece.type.toUpperCase()+'.png'} alt="" draggable={false} loading="eager" decoding="sync" fetchPriority="high"/>}
                   {!alternative && index >= 0 && last?.to===square && <span className="review-board-badge"><QualityIcon quality={moves[index].quality}/></span>}
                 </div>;
               }))}
+              {pieceMotion&&motionCoordinates&&<img aria-hidden="true" className={'review-piece-motion'+(pieceMotion.active?' active':'')} src={'/chess-pieces/v1.0.47/'+pieceMotion.color+pieceMotion.piece.toUpperCase()+'.png'} alt="" draggable={false} style={{left:`${motionCoordinates.from.col*12.5}%`,top:`${motionCoordinates.from.row*12.5}%`,transform:pieceMotion.active?`translate3d(${(motionCoordinates.to.col-motionCoordinates.from.col)*100}%,${(motionCoordinates.to.row-motionCoordinates.from.row)*100}%,0)`:'translate3d(0,0,0)'}}/>}
               </div>
             </div>
             <div className="review-navigation">

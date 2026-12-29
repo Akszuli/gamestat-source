@@ -622,13 +622,13 @@ body[data-game="tft"]{--accent:#c29aff;--accent-soft:rgba(194,154,255,.13)}
 
 /* Review board layout, move quality squares, captured pieces and material. */
 .review-playback{width:min(100%,1440px);margin:0 auto;grid-template-columns:minmax(0,min(calc(72vh + 154px),900px)) minmax(280px,440px);justify-content:center;align-items:start;gap:clamp(14px,2vw,28px)}
-.review-playback{grid-template-columns:minmax(0,min(calc(72vh + 170px),916px)) minmax(280px,440px)}
+.review-playback{width:min(100%,1380px);grid-template-columns:minmax(0,2.05fr) minmax(280px,1fr)}
 .review-board-wrap{grid-template-columns:minmax(118px,142px) minmax(0,1fr);grid-template-rows:auto auto;align-items:stretch;column-gap:10px;row-gap:0}
 .review-player-rail{grid-column:1;grid-row:1}
-.review-board-stage{grid-column:2;grid-row:1;min-width:0;padding-inline:8px;overflow:visible}
+.review-board-stage{grid-column:2;grid-row:1;min-width:0;overflow:visible}
 .review-board{display:grid;width:100%;height:auto;aspect-ratio:1/1;grid-template-columns:repeat(8,minmax(0,1fr));grid-template-rows:repeat(8,minmax(0,1fr));grid-auto-rows:unset;grid-auto-flow:row;align-content:stretch;gap:0}
 .review-board .chess-square{position:relative;display:grid;place-items:center;aspect-ratio:auto;width:auto;height:auto;min-width:0;min-height:0;overflow:visible;contain:none;clip-path:none}
-.review-navigation{grid-column:2;grid-row:2;margin-top:12px;padding-inline:8px}
+.review-navigation{grid-column:2;grid-row:2;margin-top:12px}
 .chess-piece-image{width:100%;height:100%;justify-self:center;align-self:center;filter:drop-shadow(0 1px 1px #0002)}
 .review-board{overflow:visible;clip-path:none}
 .review-board>.chess-square{overflow:visible}
@@ -637,9 +637,6 @@ body[data-game="tft"]{--accent:#c29aff;--accent-soft:rgba(194,154,255,.13)}
 .review-board>.chess-square:nth-child(57){border-bottom-left-radius:6px}
 .review-board>.chess-square:nth-child(64){border-bottom-right-radius:6px}
 .review-board .chess-piece-image{display:block;width:100%;height:100%;max-width:none;max-height:none;min-width:0;min-height:0;filter:none;object-fit:contain;object-position:center;overflow:visible;transform:none}
-/* Keep the full silhouettes on the outer files inside the board without scaling them down. */
-.review-board>.chess-square:nth-child(8n+1) .chess-piece-image{transform:translateX(clamp(3px,1vw,10px))}
-.review-board>.chess-square:nth-child(8n) .chess-piece-image{transform:translateX(clamp(-10px,-1vw,-3px))}
 .review-shell:has(.review-playback){display:grid;align-content:center;min-height:100dvh}
 .review-playback{align-self:center}
 .chess-square.last.move-book{background:#d9b48d}
@@ -657,8 +654,7 @@ body[data-game="tft"]{--accent:#c29aff;--accent-soft:rgba(194,154,255,.13)}
 .review-captured-pieces img{width:13px;height:13px;object-fit:contain}
 .review-material-row>b{flex:none;color:#aab3ba;font-size:10px;font-variant-numeric:tabular-nums}
 .review-material-row>b.material-positive{color:#8ed068}
-@media(max-width:760px){.review-shell:has(.review-playback){align-content:start;padding-top:54px}.review-playback{width:100%;grid-template-columns:minmax(0,1fr);gap:18px}.review-board-wrap{max-width:min(100%,calc(72vh + 150px));margin:auto;grid-template-columns:minmax(112px,138px) minmax(0,1fr)}.review-navigation{grid-column:2;grid-row:2}.review-sidebar{height:auto;min-height:0}}
-@media(max-width:760px){.review-board-stage{padding-inline:0}.review-navigation{padding-inline:0}}
+@media(max-width:980px){.review-shell:has(.review-playback){align-content:start;padding-top:54px}.review-playback{width:100%;grid-template-columns:minmax(0,1fr);gap:18px}.review-board-wrap{max-width:min(100%,calc(72vh + 150px));margin:auto;grid-template-columns:minmax(112px,138px) minmax(0,1fr)}.review-navigation{grid-column:2;grid-row:2}.review-sidebar{height:auto;min-height:0}}
 @media(max-width:500px){.review-board-wrap{grid-template-columns:minmax(78px,96px) minmax(0,1fr);gap:5px}.review-material-row{gap:3px}.review-captured-pieces img{width:11px;height:11px}}
 
 /* The public Chess.com showcase has a single intentional card edge; the tabs remain outside it. */

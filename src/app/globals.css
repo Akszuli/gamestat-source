@@ -660,6 +660,7 @@ body[data-game="tft"]{--accent:#c29aff;--accent-soft:rgba(194,154,255,.13)}
 /* Keep edge-piece artwork outside any accidental paint/clip boundary. */
 .review-shell:has(.review-playback),.review-playback,.review-board-column,.review-board-wrap,.review-board-stage,.review-board,.review-board>.chess-square,.review-board .chess-piece-image{overflow:visible!important;clip-path:none!important;contain:none!important;mask:none!important}
 .review-board .chess-piece-image{position:relative;z-index:1;width:100%;height:100%;max-width:none;max-height:none;object-fit:contain;object-position:center}
+.review-board .chess-piece-image.chess-piece-side-gutter{transform:scaleX(.9)}
 
 /* The public Chess.com showcase has a single intentional card edge; the tabs remain outside it. */
 .demo-wrap{scroll-margin-top:92px}

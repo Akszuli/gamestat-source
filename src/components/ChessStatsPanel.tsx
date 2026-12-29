@@ -318,10 +318,11 @@ export default function ChessStatsPanel({ language, role, exampleOnly = false }:
       if (cached && cached.version === REVIEW_VERSION) {
         const book = await bookPromise;
         if (run !== runRef.current) return;
-        const cachedMoves=cached.moves.map((move,ply)=>({...move,clock:clocks[ply] ?? move.clock,captured:history[ply]?.captured,check:move.san.includes('+'),mate:move.san.includes('#'),castle:/^O-O/.test(move.san)}));
-        setInitialFen(cached.initialFen); setMoves(markBookMoves(cachedMoves,cached.initialFen,book)); setProgress(100);
-        if (cachedMoves.some((move,ply)=>move.clock!==cached.moves[ply]?.clock || move.captured!==cached.moves[ply]?.captured)) {
-          const persisted=await saveReview({id:cached.id,game:cached.game,viewer:cached.viewer,moves:cachedMoves,initialFen:cached.initialFen});
+        const cachedMoves=cached.moves.map((move,ply)=>({...move,clock:clocks[ply] ?? move.clock,captured:history[ply]?.captured,check:move.san.includes('+'),mate:move.san.includes('#'),quality:move.san.includes('#')?'best' as Quality:move.quality,castle:/^O-O/.test(move.san)}));
+        const reviewedCached=markBookMoves(cachedMoves,cached.initialFen,book).map(move=>move.mate||move.san.includes('#')?{...move,quality:'best' as Quality}:move);
+        setInitialFen(cached.initialFen); setMoves(reviewedCached); setProgress(100);
+        if (reviewedCached.some((move,ply)=>move.clock!==cached.moves[ply]?.clock || move.captured!==cached.moves[ply]?.captured || move.quality!==cached.moves[ply]?.quality)) {
+          const persisted=await saveReview({id:cached.id,game:cached.game,viewer:cached.viewer,moves:reviewedCached,initialFen:cached.initialFen});
           if(run===runRef.current) { setCacheWarning(!persisted); setSaved(await savedReviews()); }
         }
         return;
@@ -354,7 +355,7 @@ export default function ChessStatsPanel({ language, role, exampleOnly = false }:
         if (offered || onlyMove) candidates.push(ply);
         return {
           san:move.san, uci, best:before.best, color:move.color, from:move.from, to:move.to, fen:move.after,
-          quality:classifyMove(beforePlayer,afterPlayer,uci,before.best,null,false),
+          quality:move.san.includes('#')?'best':classifyMove(beforePlayer,afterPlayer,uci,before.best,null,false),
           beforeCp:beforePlayer, afterCp:afterPlayer, secondCp:before.second,
           winDiff:diff, critical:before.second !== null && beforePlayer-before.second > 150, ply,
           accuracy:moveAccuracy(beforePlayer,uci === before.best ? beforePlayer : afterPlayer),
@@ -373,7 +374,7 @@ export default function ChessStatsPanel({ language, role, exampleOnly = false }:
             const before=verified[n*2], after=verified[n*2+1], move=history[ply], scoredMove=scored[ply];
             const materialGain=isMaterialWinningSacrifice(move.before,move.after,move.color,move.to,after.best);
             const sacrifice=materialGain || isSacrifice(move.before,move.after,after.best,move.color,move.to);
-            scoredMove.quality=classifyMove(before.score,-after.score,scoredMove.uci,before.best,before.second,sacrifice,materialGain);
+            scoredMove.quality=move.san.includes('#')?'best':classifyMove(before.score,-after.score,scoredMove.uci,before.best,before.second,sacrifice,materialGain);
           });
         } catch (error) {
           // A failed optional verification must not discard the completed review.
@@ -384,7 +385,7 @@ export default function ChessStatsPanel({ language, role, exampleOnly = false }:
       if (run === runRef.current) {
         const book = await bookPromise;
         if (run !== runRef.current) return;
-        const reviewed = markBookMoves(scored,firstFen,book);
+        const reviewed = markBookMoves(scored,firstFen,book).map(move=>move.mate||move.san.includes('#')?{...move,quality:'best' as Quality}:move);
         setMoves(reviewed);
         const persisted = await saveReview({id:game.id,game,viewer:player,moves:reviewed,initialFen:firstFen});
         if (run === runRef.current) { setCacheWarning(!persisted); setSaved(await savedReviews()); }
@@ -439,7 +440,7 @@ export default function ChessStatsPanel({ language, role, exampleOnly = false }:
     setSelected(exampleData.game as Game); setViewer(exampleData.game.black.name);
     setProfiles({});
     const gameChess=new Chess(); gameChess.loadPgn(exampleData.game.pgn); const history=gameChess.history({verbose:true});
-    const sampleMoves=(exampleData.moves as ReviewMove[]).map((move,ply)=>({...move,captured:history[ply]?.captured,check:move.san.includes('+'),mate:move.san.includes('#'),castle:/^O-O/.test(move.san)}));
+    const sampleMoves=(exampleData.moves as ReviewMove[]).map((move,ply)=>({...move,captured:history[ply]?.captured,check:move.san.includes('+'),mate:move.san.includes('#'),quality:move.san.includes('#')?'best' as Quality:move.quality,castle:/^O-O/.test(move.san)}));
     setInitialFen(exampleData.initialFen); setMoves(sampleMoves);
     setProgress(100); setAnalyzing(false); setError(''); setCacheWarning(false);
     setIndex(-1); setPreview(false); setStarted(false); setOpen(true);
@@ -550,7 +551,7 @@ export default function ChessStatsPanel({ language, role, exampleOnly = false }:
             {cacheWarning && <p className="chess-error">{pl?'Nie udało się zapisać analizy na tym urządzeniu.':'Could not save this review on this device.'}</p>}
             {error && <div className="chess-error" role="alert">{error} <button className="outline-btn" onClick={() => void analyze(selected,viewer)}><RotateCcw size={15}/>{pl?'Ponów':'Retry'}</button></div>}
             <button className="primary-btn" disabled={analyzing || !moves.length} onClick={() => {setStarted(true);setIndex(-1);}}>{pl?'Rozpocznij analizę':'Start review'}</button>
-            <small>{pl?'Ranking uwzględnia dokładność, rankingi graczy, wynik partii i bonus za ruchy genialne.':'The estimate uses accuracy, both ratings, the result and a bonus for brilliant moves.'}</small>
+            <small>{pl?'Ranking uwzględnia dokładność, rankingi, wynik, bonus za ruchy genialne i karę za poważne błędy.':'The estimate uses accuracy, both ratings, the result, brilliant-move bonuses and blunder penalties.'}</small>
           </div>
         </main> : <main className="review-playback">
           <div className="review-board-column">

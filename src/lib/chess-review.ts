@@ -92,8 +92,10 @@ export function ratingBreakdown(moves: ReviewMove[], color: Color, whiteRating: 
   const outcomeBonus = won ? 45 : lost ? -45 : 0;
   const baseElo = Math.max(100, Math.min(3200, base + (caps - expected) * 26 + outcomeBonus));
   const brilliant = moves.filter(m => m.color === color && m.quality === 'brilliant').length;
-  const finalElo = Math.round(baseElo + Math.min(brilliant * 150, 400));
-  return { caps, baseElo, brilliant, finalElo };
+  const blunders = moves.filter(m => m.color === color && m.quality === 'blunder').length;
+  const blunderPenalty = blunders ? Math.min(100 + (blunders - 1) * 50, 400) : 0;
+  const finalElo = Math.round(baseElo + Math.min(brilliant * 150, 400) - blunderPenalty);
+  return { caps, baseElo, brilliant, blunders, blunderPenalty, finalElo };
 }
 
 export function qualityPerformance(moves: ReviewMove[], color: Color, whiteRating: number, blackRating: number, result: string): number | null {

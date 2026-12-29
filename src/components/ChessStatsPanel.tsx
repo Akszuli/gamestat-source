@@ -378,7 +378,9 @@ export default function ChessStatsPanel({ language, role, exampleOnly = false }:
 
   const whiteAccuracy = useMemo(() => sideAccuracy(moves,'w'),[moves]);
   const blackAccuracy = useMemo(() => sideAccuracy(moves,'b'),[moves]);
-  const flipped = !!selected && selected.black.name.toLowerCase() === viewer.toLowerCase();
+  const normalizedViewer=viewer.trim().toLowerCase();
+  // Keep the searched/saved player at the bottom, and flip the evaluation bar with the board.
+  const flipped=!!selected && !!normalizedViewer && selected.black.name.trim().toLowerCase()===normalizedViewer;
   const alternative = useMemo(() => {
     if (!preview || index < 0 || !moves[index]) return null;
     try {
@@ -560,7 +562,7 @@ export default function ChessStatsPanel({ language, role, exampleOnly = false }:
           <aside className="review-sidebar">
             <h3>{pl?'Ruchy partii':'Game moves'}</h3>
             <div className="review-current">{index>=0 ? <><QualityIcon quality={moves[index].quality}/><div><strong>{alternative ? (pl?"Najlepszy ruch":"Best move") : names[moves[index].quality][pl?0:1]}</strong><small>{alternative?.san || moves[index].san}</small></div></> : <span>{pl?'Przejdź do pierwszego ruchu.':'Go to the first move.'}</span>}</div>
-            {index >= 0 && <button className="outline-btn review-best" disabled={preview || !moves[index].best || moves[index].best===moves[index].uci} onClick={()=>setPreview(true)}>{preview ? (pl?'Najlepszy ruch pokazany':'Showing best move') : moves[index].best===moves[index].uci ? (pl?'Zagrano najlepszy ruch':'Best move played') : (pl?'Pokaż najlepszy':'Show best move')}</button>}
+            {index >= 0 && moves[index].quality!=='book' && <button className="outline-btn review-best" disabled={preview || !moves[index].best || moves[index].best===moves[index].uci} onClick={()=>setPreview(true)}>{preview ? (pl?'Najlepszy ruch pokazany':'Showing best move') : moves[index].best===moves[index].uci ? (pl?'Zagrano najlepszy ruch':'Best move played') : (pl?'Pokaż najlepszy':'Show best move')}</button>}
             {!!commentary.length && <section className="review-commentary" aria-label={pl?'Komentarz Premium':'Premium commentary'}>
               <strong><Crown size={15}/>{pl?'Komentarz Premium':'Premium commentary'}</strong>
               {commentary.map((line,i)=><p key={i}>{line}</p>)}

@@ -40,7 +40,7 @@ export function playMoveCue(kind: MoveCue): void {
         oscillator.type = pattern.wave;
         oscillator.frequency.setValueAtTime(frequency, start);
         gain.gain.setValueAtTime(0.0001, start);
-        gain.gain.exponentialRampToValueAtTime(Math.min(0.95, pattern.volume * 2.5), start + 0.012);
+        gain.gain.exponentialRampToValueAtTime(Math.min(0.95, pattern.volume * 2.9), start + 0.012);
         gain.gain.exponentialRampToValueAtTime(0.0001, start + pattern.length);
         oscillator.connect(gain);
         gain.connect(soundLimiter!);

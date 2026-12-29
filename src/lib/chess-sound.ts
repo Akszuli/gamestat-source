@@ -13,9 +13,9 @@ export function playMoveCue(kind: MoveCue): void {
     const context = audioContext;
     if (!soundLimiter) {
       soundLimiter = context.createDynamicsCompressor();
-      soundLimiter.threshold.setValueAtTime(-8, context.currentTime);
+      soundLimiter.threshold.setValueAtTime(-3, context.currentTime);
       soundLimiter.knee.setValueAtTime(3, context.currentTime);
-      soundLimiter.ratio.setValueAtTime(12, context.currentTime);
+      soundLimiter.ratio.setValueAtTime(7, context.currentTime);
       soundLimiter.attack.setValueAtTime(0.003, context.currentTime);
       soundLimiter.release.setValueAtTime(0.12, context.currentTime);
       soundLimiter.connect(context.destination);
@@ -40,7 +40,7 @@ export function playMoveCue(kind: MoveCue): void {
         oscillator.type = pattern.wave;
         oscillator.frequency.setValueAtTime(frequency, start);
         gain.gain.setValueAtTime(0.0001, start);
-        gain.gain.exponentialRampToValueAtTime(pattern.volume, start + 0.012);
+        gain.gain.exponentialRampToValueAtTime(Math.min(0.9, pattern.volume * 1.7), start + 0.012);
         gain.gain.exponentialRampToValueAtTime(0.0001, start + pattern.length);
         oscillator.connect(gain);
         gain.connect(soundLimiter!);

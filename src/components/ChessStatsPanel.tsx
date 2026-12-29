@@ -544,7 +544,7 @@ export default function ChessStatsPanel({ language, role, exampleOnly = false }:
                 const moveQuality:Quality=alternative?'best':index>=0?moves[index].quality:'good';
                 const moveSquare=!!last&&(last.from===square||last.to===square);
                 return <div key={square} title={square} className={'chess-square '+((r+c)%2?'dark':'light')+(moveSquare?' last move-'+moveQuality:'')}>
-                  {piece && <img className={'chess-piece-image'+('qnk'.includes(piece.type)?' chess-piece-side-gutter':'')} src={'/chess-pieces/'+piece.color+piece.type.toUpperCase()+'.png'} alt="" draggable={false} loading="eager" decoding="sync" fetchPriority="high"/>}
+                  {piece && <img className="chess-piece-image" src={'/chess-pieces/'+piece.color+piece.type.toUpperCase()+'.png'} alt="" draggable={false} loading="eager" decoding="sync" fetchPriority="high"/>}
                   {!alternative && index >= 0 && last?.to===square && <span className="review-board-badge"><QualityIcon quality={moves[index].quality}/></span>}
                 </div>;
               }))}

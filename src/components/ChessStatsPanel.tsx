@@ -530,7 +530,7 @@ export default function ChessStatsPanel({ language, role, exampleOnly = false }:
                 <strong title={player.name}>{player.name}</strong><small>{player.rating ? `${player.rating} Elo` : '—'}</small>
                 {clock && <time className="review-clock" aria-label={pl?'Pozostały czas':'Time remaining'}>{clock}</time>}
                 <div className="review-material-row" title={pl?'Zdobyte bierki i bilans materiału':'Captured pieces and material balance'}>
-                  <div className="review-captured-pieces">{Array.from(new Set(capturedBy(color))).map(piece=><span key={piece}><img src={'/chess-pieces/'+(color==='w'?'b':'w')+piece.toUpperCase()+'.png'} alt=""/><small>×{capturedBy(color).filter(item=>item===piece).length}</small></span>)}</div>
+                  <div className="review-captured-pieces">{Array.from(new Set(capturedBy(color))).map(piece=><span key={piece}><img src={'/chess-pieces/v1.0.47/'+(color==='w'?'b':'w')+piece.toUpperCase()+'.png'} alt=""/><small>×{capturedBy(color).filter(item=>item===piece).length}</small></span>)}</div>
                   <b className={materialFor(color)>0?'material-positive':''}>{materialFor(color)>0?`+${materialFor(color)}`:materialFor(color)}</b>
                 </div>
               </div>;})}</div>
@@ -544,7 +544,7 @@ export default function ChessStatsPanel({ language, role, exampleOnly = false }:
                 const moveQuality:Quality=alternative?'best':index>=0?moves[index].quality:'good';
                 const moveSquare=!!last&&(last.from===square||last.to===square);
                 return <div key={square} title={square} className={'chess-square '+((r+c)%2?'dark':'light')+(moveSquare?' last move-'+moveQuality:'')}>
-                  {piece && <img className="chess-piece-image" src={'/chess-pieces/'+piece.color+piece.type.toUpperCase()+'.png'} alt="" draggable={false} loading="eager" decoding="sync" fetchPriority="high"/>}
+                  {piece && <img className="chess-piece-image" src={'/chess-pieces/v1.0.47/'+piece.color+piece.type.toUpperCase()+'.png'} alt="" draggable={false} loading="eager" decoding="sync" fetchPriority="high"/>}
                   {!alternative && index >= 0 && last?.to===square && <span className="review-board-badge"><QualityIcon quality={moves[index].quality}/></span>}
                 </div>;
               }))}
